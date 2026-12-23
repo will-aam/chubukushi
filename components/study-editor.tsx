@@ -8,6 +8,8 @@ import type { Study } from "../lib/types";
 import { audioLimit, cloudAudioExtension, cloudAudioFormats } from "../lib/audio-formats";
 import type { AudioMode } from "../lib/audio-formats";
 import { notesRequired, readStudyDocument } from "../lib/study-input";
+import { coverExtension, coverFormats, coverLimit } from "../lib/cover-options";
+import { CoverPicker } from "./cover-picker";
 
 export function StudyEditor({ study, topics, uploadMode, onClose, onSave }: {
   study?: Study;
@@ -23,6 +25,7 @@ export function StudyEditor({ study, topics, uploadMode, onClose, onSave }: {
   const [progress, setProgress] = useState<number>();
   const [documentSelected, setDocumentSelected] = useState(false);
   const uploaded = useRef<{ file: File; url: string }>(null);
+  const uploadedCover = useRef<{ file: File; url: string }>(null);
 
   useEffect(() => {
     dialog.current?.showModal();
@@ -44,6 +47,14 @@ export function StudyEditor({ study, topics, uploadMode, onClose, onSave }: {
     }
     const selection = data.get("audio");
     const file = selection instanceof File && selection.size ? selection : null;
+    const selectedCover = data.get("coverFile");
+    const coverFile = data.get("coverChoice") === "custom" && selectedCover instanceof File && selectedCover.size ? selectedCover : null;
+    const imageExtension = coverFile ? coverExtension(coverFile.name) : null;
+    if (data.get("coverChoice") === "custom" && (!coverFile || !imageExtension || coverFile.size > coverLimit)) {
+      setError("Escolha uma imagem JPG, PNG, WebP ou AVIF de até 5 MB.");
+      return;
+    }
+    if (!coverFile || uploadMode !== "local") data.delete("coverFile");
     if (file && file.size > audioLimit) {
       setError("O áudio deve ter até 100 MB.");
       return;
@@ -58,6 +69,17 @@ export function StudyEditor({ study, topics, uploadMode, onClose, onSave }: {
     setError("");
     try {
       if (document) await readStudyDocument(document);
+      if (coverFile && imageExtension && uploadMode === "blob") {
+        if (uploadedCover.current?.file !== coverFile) {
+          const blob = await upload("study-covers/" + crypto.randomUUID() + "." + imageExtension, coverFile, {
+            access: "public",
+            handleUploadUrl: "/api/audio/upload",
+            contentType: coverFormats[imageExtension],
+          });
+          uploadedCover.current = { file: coverFile, url: blob.url };
+        }
+        data.set("uploadedCover", uploadedCover.current.url);
+      }
       if (file && extension && uploadMode === "blob") {
         if (uploaded.current?.file !== file) {
           setProgress(0);
@@ -105,6 +127,7 @@ export function StudyEditor({ study, topics, uploadMode, onClose, onSave }: {
           <datalist id="study-topics">{topics.map((topic) => <option key={topic} value={topic} />)}</datalist>
         </div>
         <label>Resumo <small>opcional</small><input name="summary" defaultValue={study?.summary} maxLength={260} placeholder="Uma frase sobre o estudo" /></label>
+        <CoverPicker current={study?.cover} disabled={saving} canUpload={uploadMode !== "unavailable"} />
         <label>Anotações<textarea name="notes" defaultValue={study?.notes} required={!study?.document && !documentSelected} maxLength={30000} rows={4} placeholder="Escreva aqui o que você aprendeu…" /></label>
         <div className="upload-area mb-3">
           <div className="mb-2 flex items-center gap-2"><FileCode size={18} /><label htmlFor="document-file">Importar HTML <small>opcional · até 2 MB</small></label></div>

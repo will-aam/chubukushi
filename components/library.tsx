@@ -43,7 +43,6 @@ export function Library({ initialStudies, loadError = false, canManage = false, 
   const [topic, setTopic] = useState("");
   const [saved, setSaved] = useState<Set<string>>(new Set());
   const [trackId, setTrackId] = useState(() => (initialStudies.find((study) => study.document && study.audio)
-    || initialStudies.find((study) => study.featured && study.audio)
     || initialStudies.find((study) => study.audio))?.id);
   const [playing, setPlaying] = useState(false);
   const [editing, setEditing] = useState<Study | null | undefined>();
@@ -180,7 +179,7 @@ export function Library({ initialStudies, loadError = false, canManage = false, 
 
   const collection = studies.filter((study) => activePage.id === "audios" ? study.audio : activePage.id === "salvos" ? saved.has(study.id) : true);
   const featured = activePage.id === "biblioteca" && !search.trim() && !topic
-    ? studies.find((study) => study.document) || studies.find((study) => study.featured) : undefined;
+    ? studies.find((study) => study.document) || studies[0] : undefined;
   const query = normalize(search.trim());
   const visible = collection.filter((study) => study.id !== featured?.id && (!topic || topic === study.category)
     && (!query || normalize([study.title, study.category, study.summary, study.notes].join(" ")).includes(query)));
@@ -232,7 +231,7 @@ export function Library({ initialStudies, loadError = false, canManage = false, 
                         {detail.summary && <p className="text-muted">{detail.summary}</p>}
                         <div className="mt-5 flex flex-wrap gap-2">
                           {playButton(detail)}{saveButton(detail)}
-                          {canManage && !detail.example && <>
+                          {canManage && <>
                             <button type="button" className="button secondary" onClick={() => setEditing(detail)}><Pencil size={15} />Editar</button>
                             <button type="button" className="button secondary" onClick={() => remove(detail)}><Trash2 size={15} />Excluir</button>
                           </>}
@@ -250,6 +249,7 @@ export function Library({ initialStudies, loadError = false, canManage = false, 
                   <p className="mt-2 text-muted">{activePage.description}</p>
                 </header>
                 {featured && <section className="hero" aria-labelledby="featured-title">
+                  <div className="hero-cover"><Cover study={featured} backdrop /></div>
                   <div className="hero-content">
                     <div className="topic flex items-center gap-2">{featured.document ? <FileText size={15} /> : <AudioLines size={16} />}Estudo em destaque</div>
                     <h2 id="featured-title">{featured.title}</h2>
@@ -260,7 +260,7 @@ export function Library({ initialStudies, loadError = false, canManage = false, 
                     </div>
                   </div>
                 </section>}
-                <section aria-labelledby="collection-heading">
+                {!(featured && collection.length === 1) && <section aria-labelledby="collection-heading">
                   <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                     <h2 className="section-title" id="collection-heading">{query ? "Resultados da busca" : activePage.id === "biblioteca" ? "Estudos recentes" : "Coleção"}</h2>
                     <span aria-live="polite" className="text-xs text-muted">{visible.length} {visible.length === 1 ? "estudo" : "estudos"}</span>
@@ -283,10 +283,11 @@ export function Library({ initialStudies, loadError = false, canManage = false, 
                     </article>)}
                   </div> : <div className="empty">
                     <div className="mb-2 flex justify-center text-accent">{activePage.id === "salvos" ? <Bookmark size={24} /> : <Search size={24} />}</div>
-                    <h3 className="text-lg font-bold text-white">{activePage.id === "salvos" && !collection.length ? "Nenhum estudo salvo" : "Nenhum estudo encontrado"}</h3>
-                    <p>{activePage.id === "salvos" && !collection.length ? "Marque um estudo na biblioteca para voltar a ele aqui." : "Experimente outro tópico ou termo de busca."}</p>
+                    <h3 className="text-lg font-bold text-white">{collection.length ? "Nenhum estudo encontrado" : activePage.id === "salvos" ? "Nenhum estudo salvo" : activePage.id === "audios" ? "Nenhum resumo em áudio" : "Nenhum estudo publicado"}</h3>
+                    {collection.length > 0 && <p>Experimente outro tópico ou termo de busca.</p>}
+                    {!collection.length && activePage.id === "salvos" && <p>Marque um estudo na biblioteca para voltar a ele aqui.</p>}
                   </div>}
-                </section>
+                </section>}
               </>}
           </main>
         </div>
