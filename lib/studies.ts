@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { prisma, studyTable } from "./prisma";
 import { sqlite } from "./sqlite";
+import { audioBlobPath } from "./audio-formats";
 import type { Study, StudyFields, StudyRow } from "./types";
 import examples from "../examples.json";
 
@@ -22,7 +23,7 @@ function present(row: LocalStudy | RemoteStudy): Study {
   return {
     id, title, category, summary, notes,
     date: typeof date === "string" ? date : date.toISOString(),
-    audio: audio ? publishedAudio.get(audio) ?? "/audio/" + encodeURIComponent(audio) : null,
+    audio: audio ? publishedAudio.get(audio) ?? (audioBlobPath(audio) ? audio : "/audio/" + encodeURIComponent(audio)) : null,
     document: hasDocument ? "/documentos/" + encodeURIComponent(id) : null,
   };
 }

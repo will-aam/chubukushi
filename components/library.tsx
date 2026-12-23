@@ -8,6 +8,7 @@ import {
   LibraryBig, Pause, Pencil, Play, Plus, Search, Trash2,
 } from "lucide-react";
 import type { Study } from "../lib/types";
+import type { AudioMode } from "../lib/audio-formats";
 import { Cover, studyLink } from "./cover";
 import { DocumentReader } from "./document-reader";
 import { Player } from "./player";
@@ -29,10 +30,11 @@ function getRoute() {
   return { page: navigation.some((entry) => entry.id === page) || page === "estudo" ? page : "biblioteca", id };
 }
 
-export function Library({ initialStudies, loadError = false, canManage = false }: {
+export function Library({ initialStudies, loadError = false, canManage = false, uploadMode = "local" }: {
   initialStudies: Study[];
   loadError?: boolean;
   canManage?: boolean;
+  uploadMode?: AudioMode;
 }) {
   const [studies, setStudies] = useState(initialStudies);
   const [route, setRoute] = useState<{ page: string; id?: string }>({ page: "biblioteca" });
@@ -289,7 +291,7 @@ export function Library({ initialStudies, loadError = false, canManage = false }
       </div>
       <Player player={player} track={track} queueSize={audioStudies.length} onPlaying={setPlaying} onStep={step}
         onError={() => notify("Não foi possível reproduzir este áudio.")} />
-      {canManage && editing !== undefined && <StudyEditor study={editing || undefined} topics={topics} onClose={() => setEditing(undefined)} onSave={save} />}
+      {canManage && editing !== undefined && <StudyEditor study={editing || undefined} topics={topics} uploadMode={uploadMode} onClose={() => setEditing(undefined)} onSave={save} />}
       {notice && <div className="toast" role="status">{notice}</div>}
     </>
   );

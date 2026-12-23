@@ -39,3 +39,9 @@ pnpm dev
 A importação copia o texto, os documentos HTML e as referências dos áudios. Pode ser executada de novo sem duplicar estudos ou sobrescrever alterações já salvas no Neon. Com `DATABASE_URL` configurada, o site usa o Neon para leitura e escrita.
 
 Os arquivos de áudio continuam no disco em `data/audio/`, mesmo com Neon. Guarde essa pasta no backup junto com o SQLite, caso ainda use o banco local. Os marcadores da aba **Salvos** ficam no navegador. O servidor abre somente na máquina local por padrão.
+
+## Administração no site publicado
+
+Na Vercel, configure `STUDY_ADMIN_KEY` como segredo do ambiente Production. Para aceitar novos áudios, conecte um Vercel Blob **público** e habilite a variável `BLOB_READ_WRITE_TOKEN` na conexão. Após atualizar o deploy, entre em `/admin` e use **Novo estudo** ou **Editar** para enviar MP3 ou M4A de até 100 MB. O áudio vai direto do navegador para o Blob, e o Neon registra a URL.
+
+O disco em `data/audio/` continua disponível para desenvolvimento local. Em produção, o Vercel Blob no plano Hobby opera dentro da [franquia gratuita](https://vercel.com/docs/vercel-blob/usage-and-pricing).

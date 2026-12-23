@@ -1,8 +1,9 @@
 import { InputError, removeAudio, storeAudio } from "./audio";
 import { createStudy, updateStudy } from "./studies";
+import { audioMode, removeStoredAudio, verifyBlob } from "./stored-audio";
 
 export async function saveStudy(request: Request, id?: string) {
-  let audio: string | null = null;
+  let localAudio: string | null = null;
   try {
     const data = await request.formData().catch(() => {
       throw new InputError("Não foi possível ler o formulário.");
@@ -17,20 +18,25 @@ export async function saveStudy(request: Request, id?: string) {
       throw new InputError("Preencha título, tópico e anotações dentro dos limites do formulário.");
     }
     const file = data.get("audio");
-    if (file instanceof File && file.size) audio = await storeAudio(file);
+    const uploaded = field("uploadedAudio");
+    if (file instanceof File && file.size) {
+      if (uploaded || audioMode() !== "local") throw new InputError("Envie o áudio pelo armazenamento do painel.");
+      localAudio = await storeAudio(file);
+    }
+    const audio = uploaded ? await verifyBlob(uploaded) : localAudio;
 
     if (!id) return Response.json(await createStudy(fields, audio), { status: 201 });
 
     const nextAudio = audio ?? (data.get("removeAudio") === "true" ? null : undefined);
     const result = await updateStudy(id, fields, nextAudio);
     if (!result) {
-      await removeAudio(audio);
+      await removeAudio(localAudio);
       return Response.json({ message: "Estudo não encontrado." }, { status: 404 });
     }
-    await removeAudio(result.obsoleteAudio);
+    await removeStoredAudio(result.obsoleteAudio);
     return Response.json(result.study);
   } catch (error) {
-    await removeAudio(audio);
+    await removeAudio(localAudio);
     if (error instanceof InputError) return Response.json({ message: error.message }, { status: 400 });
     return databaseError();
   }

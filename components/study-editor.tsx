@@ -2,12 +2,16 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Upload, X } from "lucide-react";
+import { upload } from "@vercel/blob/client";
 import type { FormEvent } from "react";
 import type { Study } from "../lib/types";
+import { audioLimit, cloudAudioExtension, cloudAudioFormats } from "../lib/audio-formats";
+import type { AudioMode } from "../lib/audio-formats";
 
-export function StudyEditor({ study, topics, onClose, onSave }: {
+export function StudyEditor({ study, topics, uploadMode, onClose, onSave }: {
   study?: Study;
   topics: string[];
+  uploadMode: AudioMode;
   onClose: () => void;
   onSave: (study: Study) => void;
 }) {
@@ -15,6 +19,8 @@ export function StudyEditor({ study, topics, onClose, onSave }: {
   const title = useRef<HTMLInputElement>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [progress, setProgress] = useState<number>();
+  const uploaded = useRef<{ file: File; url: string }>(null);
 
   useEffect(() => {
     dialog.current?.showModal();
@@ -25,15 +31,36 @@ export function StudyEditor({ study, topics, onClose, onSave }: {
     event.preventDefault();
     if (saving) return;
     const data = new FormData(event.currentTarget);
-    const file = data.get("audio");
-    if (file instanceof File && file.size > 100 * 1024 * 1024) {
+    const selection = data.get("audio");
+    const file = selection instanceof File && selection.size ? selection : null;
+    if (file && file.size > audioLimit) {
       setError("O áudio deve ter até 100 MB.");
       return;
     }
-    if (file instanceof File && !file.size) data.delete("audio");
+    const extension = file ? cloudAudioExtension(file.name) : null;
+    if (file && uploadMode === "blob" && !extension) {
+      setError("Selecione um arquivo MP3 ou M4A.");
+      return;
+    }
+    if (!file || uploadMode !== "local") data.delete("audio");
     setSaving(true);
     setError("");
     try {
+      if (file && extension && uploadMode === "blob") {
+        if (uploaded.current?.file !== file) {
+          setProgress(0);
+          const blob = await upload("study-audio/" + crypto.randomUUID() + "." + extension, file, {
+            access: "public",
+            handleUploadUrl: "/api/audio/upload",
+            contentType: cloudAudioFormats[extension],
+            multipart: file.size > 8 * 1024 * 1024,
+            onUploadProgress: ({ percentage }) => setProgress(Math.round(percentage)),
+          });
+          uploaded.current = { file, url: blob.url };
+        }
+        data.set("uploadedAudio", uploaded.current.url);
+        setProgress(undefined);
+      }
       const response = await fetch(study ? "/api/studies/" + encodeURIComponent(study.id) : "/api/studies", {
         method: study ? "PUT" : "POST", body: data,
       });
@@ -43,6 +70,7 @@ export function StudyEditor({ study, topics, onClose, onSave }: {
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Não foi possível salvar.");
       setSaving(false);
+      setProgress(undefined);
     }
   }
 
@@ -67,8 +95,14 @@ export function StudyEditor({ study, topics, onClose, onSave }: {
         <label>Resumo <small>opcional</small><input name="summary" defaultValue={study?.summary} maxLength={260} placeholder="Uma frase sobre o estudo" /></label>
         <label>Anotações<textarea name="notes" defaultValue={study?.notes} required maxLength={30000} rows={6} placeholder="Escreva aqui o que você aprendeu…" /></label>
         <div className="upload-area">
-          <div className="mb-2 flex items-center gap-2"><Upload size={18} /><label htmlFor="audio-file">Resumo em áudio <small>opcional · até 100 MB</small></label></div>
-          <input type="file" id="audio-file" name="audio" accept="audio/*,.mp3,.wav,.m4a,.ogg,.opus,.webm,.aac,.flac" />
+          <div className="mb-2 flex items-center gap-2"><Upload size={18} /><label htmlFor="audio-file">Resumo em áudio <small>{uploadMode === "blob" ? "MP3 ou M4A · até 100 MB" : "opcional · até 100 MB"}</small></label></div>
+          {uploadMode === "unavailable" && <p className="text-muted">O armazenamento de áudio ainda não está conectado.</p>}
+          <input type="file" id="audio-file" name="audio" disabled={saving || uploadMode === "unavailable"}
+            accept={uploadMode === "blob" ? ".mp3,.m4a,audio/mpeg,audio/mp4" : "audio/*,.mp3,.wav,.m4a,.ogg,.opus,.webm,.aac,.flac"} />
+          {progress !== undefined && <div className="mt-3">
+            <label htmlFor="audio-progress">Enviando áudio · {progress}%</label>
+            <progress id="audio-progress" className="w-full accent-red-500" max={100} value={progress} />
+          </div>}
         </div>
         {study?.audio && <label className="mt-3"><input type="checkbox" name="removeAudio" value="true" className="mr-2" />Remover o áudio atual</label>}
         {error && <p role="alert" className="mt-3 text-red-300">{error}</p>}
