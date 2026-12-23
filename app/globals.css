@@ -196,8 +196,12 @@ button:disabled { cursor: default; opacity: .45; }
 
 @media (prefers-reduced-motion: reduce) {
   .editor[open] { animation: none; }
+  .pwa-toast-icon { animation: none; }
 }
 .toast { position: fixed; z-index: 11; right: 16px; bottom: calc(var(--player-height) + var(--dock-gap) + 10px); max-width: calc(100% - 32px); padding: 9px 13px; background: #211719; border: 1px solid #57292e; border-radius: 10px; }
+.pwa-toast { z-index: 13; display: flex; align-items: center; gap: 10px; box-shadow: var(--shadow-glass); }
+.pwa-toast-icon { flex: none; color: var(--color-accent); animation: pwa-spin 1.1s linear infinite; }
+@keyframes pwa-spin { to { transform: rotate(360deg); } }
 
 @media (max-width: 1050px) {
   .shell { --sidebar-width: 185px; }
