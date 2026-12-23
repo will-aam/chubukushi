@@ -14,12 +14,36 @@ const darkPalette = `<style>
 }
 </style>`;
 
-export async function GET(_request: Request, context: { params: Promise<{ id: string }> }) {
+const embeddedLayout = `<style>
+body { margin: 0; }
+.page-grid { width: 100%; max-width: 1440px; padding-inline: clamp(16px, 4.4vw, 66px); }
+.prose-flow { line-height: 1.72; }
+</style>`;
+
+const reportLayout = `<script>
+(() => {
+  if (window.parent === window) return;
+  const content = document.querySelector('.page-grid') || document.body;
+  const report = () => parent.postMessage({ type: 'chubukushi:height',
+    height: content.getBoundingClientRect().bottom + scrollY }, '*');
+  new ResizeObserver(report).observe(content);
+  report();
+  window.addEventListener('hashchange', () => {
+    const target = document.getElementById(location.hash.slice(1));
+    if (target) parent.postMessage({ type: 'chubukushi:section',
+      offset: target.getBoundingClientRect().top + scrollY }, '*');
+  });
+})();
+</script>`;
+
+export async function GET(request: Request, context: { params: Promise<{ id: string }> }) {
   try {
     const document = await getDocument((await context.params).id);
     if (!document) return new Response("Documento não encontrado.", { status: 404 });
-    const html = document.html.replace(/<link\b[^>]+fonts\.(?:googleapis|gstatic)\.com[^>]*>/gi, "")
-      .replace(/<\/head>/i, (closingTag) => darkPalette + closingTag);
+    const embedded = new URL(request.url).searchParams.get("embed") === "1";
+    let html = document.html.replace(/<link\b[^>]+fonts\.(?:googleapis|gstatic)\.com[^>]*>/gi, "")
+      .replace(/<\/head>/i, (closingTag) => darkPalette + (embedded ? embeddedLayout : "") + closingTag);
+    if (embedded) html = html.replace(/<\/body>/i, (closingTag) => reportLayout + closingTag);
     return new Response(html, { headers: {
       "Content-Type": "text/html; charset=utf-8",
       "Content-Security-Policy": "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; frame-ancestors 'self'",

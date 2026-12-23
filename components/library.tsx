@@ -4,11 +4,12 @@ import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 import type AudioPlayer from "react-h5-audio-player";
 import {
-  ArrowLeft, ArrowUpRight, AudioLines, Bookmark, Disc3, FileText, Headphones,
+  ArrowLeft, AudioLines, Bookmark, Disc3, FileText, Headphones,
   LibraryBig, Pause, Pencil, Play, Plus, Search, Trash2,
 } from "lucide-react";
 import type { Study } from "../lib/types";
 import { Cover, studyLink } from "./cover";
+import { DocumentReader } from "./document-reader";
 import { Player } from "./player";
 import { StudyEditor } from "./study-editor";
 import { leave } from "../app/admin/actions";
@@ -39,7 +40,8 @@ export function Library({ initialStudies, loadError = false, canManage = false }
   const [search, setSearch] = useState("");
   const [topic, setTopic] = useState("");
   const [saved, setSaved] = useState<Set<string>>(new Set());
-  const [trackId, setTrackId] = useState(() => (initialStudies.find((study) => study.featured && study.audio)
+  const [trackId, setTrackId] = useState(() => (initialStudies.find((study) => study.document && study.audio)
+    || initialStudies.find((study) => study.featured && study.audio)
     || initialStudies.find((study) => study.audio))?.id);
   const [playing, setPlaying] = useState(false);
   const [editing, setEditing] = useState<Study | null | undefined>();
@@ -183,14 +185,14 @@ export function Library({ initialStudies, loadError = false, canManage = false }
 
   return (
     <>
-      <div className="shell">
+      <div className={detail?.document ? "shell shell-reading" : "shell"}>
         <aside className="sidebar" aria-label="Navegação principal">
           <a className="brand" href="#biblioteca" aria-label="Chubukushi, início">
             <span className="brand-mark"><Image src="/logo.png" alt="" width={42} height={42} /></span>
             <span className="brand-name"><strong>Chubukushi</strong><small>DIÁRIO DE ESTUDOS</small></span>
           </a>
           <nav className="navigation">
-            {navigation.map(({ id, label, icon: Icon }) => <a key={id} href={"#" + id} aria-current={activePage.id === id && route.page !== "estudo" ? "page" : undefined}><Icon size={18} />{label}</a>)}
+            {navigation.map(({ id, label, icon: Icon }) => <a key={id} href={"#" + id} title={label} aria-current={activePage.id === id && route.page !== "estudo" ? "page" : undefined}><Icon size={18} /><span>{label}</span></a>)}
           </nav>
           <div className="sidebar-foot">
             <span className="foot-icon"><Disc3 size={18} /></span>
@@ -216,8 +218,8 @@ export function Library({ initialStudies, loadError = false, canManage = false }
           <main className="main">
             {loadError ? <div className="empty"><h1 className="text-lg font-bold">Não foi possível carregar os estudos</h1><p>Verifique a configuração do banco de dados e atualize a página.</p></div> :
               route.page === "estudo" ? (
-                <article className="detail">
-                  <a href={"#" + returnPage} className="mb-4 inline-flex items-center gap-2 text-muted hover:text-white"><ArrowLeft size={16} />Voltar à coleção</a>
+                <article className={detail?.document ? "detail detail-reading" : "detail"}>
+                  <a href={"#" + returnPage} className="button secondary detail-back"><ArrowLeft size={16} />Voltar à coleção</a>
                   {detail ? <>
                     <header className="detail-header">
                       <div className="min-w-0">
@@ -232,15 +234,9 @@ export function Library({ initialStudies, loadError = false, canManage = false }
                           </>}
                         </div>
                       </div>
-                      <div className="detail-cover"><Cover study={detail} /></div>
+                      {!detail.document && <div className="detail-cover"><Cover study={detail} /></div>}
                     </header>
-                    {detail.document && <section className="mt-6" aria-label="Dossiê completo">
-                      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                        <h2 className="section-title">Dossiê completo</h2>
-                        <a href={detail.document} target="_blank" rel="noopener" className="button secondary"><ArrowUpRight size={16} />Abrir em nova aba</a>
-                      </div>
-                      <iframe className="document-frame" title={detail.title} src={detail.document} sandbox="allow-scripts" />
-                    </section>}
+                    {detail.document && <DocumentReader key={detail.document} url={detail.document} title={detail.title} />}
                     <section className="mt-6 max-w-3xl pb-5"><h2 className="section-title mb-3">Anotações</h2><div className="whitespace-pre-wrap break-words text-base leading-relaxed text-muted">{detail.notes}</div></section>
                   </> : <div className="empty">Estudo não encontrado.</div>}
                 </article>
