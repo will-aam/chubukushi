@@ -6,11 +6,9 @@ export type Study = {
   notes: string;
   audio: string | null;
   date: string;
-  image?: string;
+  cover: string | null;
   document?: string | null;
-  example?: boolean;
-  featured?: boolean;
 };
 
-export type StudyRow = Omit<Study, "image" | "document" | "example" | "featured">;
+export type StudyRow = Omit<Study, "document">;
 export type StudyFields = Pick<Study, "title" | "category" | "summary" | "notes">;

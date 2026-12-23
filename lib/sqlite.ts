@@ -21,6 +21,18 @@ export function sqlite() {
       html TEXT NOT NULL
     );
   `);
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    if (!db.prepare("SELECT name FROM pragma_table_info('studies') WHERE name = 'cover'").get()) {
+      db.exec("ALTER TABLE studies ADD COLUMN cover TEXT");
+      db.prepare("UPDATE studies SET cover = ? WHERE id = ?").run("audio", "leonel-brizola");
+    }
+    db.exec("COMMIT");
+  } catch (error) {
+    db.exec("ROLLBACK");
+    db.close();
+    throw error;
+  }
   cache.faixaSqlite = db;
   return db;
 }

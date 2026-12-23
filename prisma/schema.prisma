@@ -14,6 +14,7 @@ model Study {
   summary   String
   notes     String
   audio     String?
+  cover     String?
   date      DateTime       @default(now())
   document  StudyDocument?
 

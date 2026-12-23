@@ -13,7 +13,7 @@ async function migrate() {
   const local = new DatabaseSync(sqliteFile, { readOnly: true });
   const remote = prisma();
   try {
-    const studies = local.prepare("SELECT * FROM studies").all() as StudyRow[];
+    const studies = local.prepare("SELECT * FROM studies").all() as (Omit<StudyRow, "cover"> & { cover?: string | null })[];
     const hasDocuments = local.prepare("SELECT name FROM sqlite_master WHERE name = 'study_documents'").get();
     const documents = hasDocuments
       ? local.prepare("SELECT study_id AS studyId, html FROM study_documents").all() as { studyId: string; html: string }[]
@@ -21,7 +21,10 @@ async function migrate() {
     await remote.$transaction(async (tx) => {
       if (studies.length) {
         await tx.study.createMany({
-          data: studies.map((study) => ({ ...study, date: new Date(study.date) })),
+          data: studies.map((study) => ({
+            ...study, cover: study.cover === undefined && study.id === "leonel-brizola" ? "audio" : study.cover,
+            date: new Date(study.date),
+          })),
           skipDuplicates: true,
         });
       }
