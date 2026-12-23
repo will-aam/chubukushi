@@ -1,12 +1,13 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Upload, X } from "lucide-react";
+import { FileCode, Upload, X } from "lucide-react";
 import { upload } from "@vercel/blob/client";
 import type { FormEvent } from "react";
 import type { Study } from "../lib/types";
 import { audioLimit, cloudAudioExtension, cloudAudioFormats } from "../lib/audio-formats";
 import type { AudioMode } from "../lib/audio-formats";
+import { notesRequired, readStudyDocument } from "../lib/study-input";
 
 export function StudyEditor({ study, topics, uploadMode, onClose, onSave }: {
   study?: Study;
@@ -20,6 +21,7 @@ export function StudyEditor({ study, topics, uploadMode, onClose, onSave }: {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [progress, setProgress] = useState<number>();
+  const [documentSelected, setDocumentSelected] = useState(false);
   const uploaded = useRef<{ file: File; url: string }>(null);
 
   useEffect(() => {
@@ -31,6 +33,15 @@ export function StudyEditor({ study, topics, uploadMode, onClose, onSave }: {
     event.preventDefault();
     if (saving) return;
     const data = new FormData(event.currentTarget);
+    const selectionHtml = data.get("document");
+    const document = selectionHtml instanceof File && selectionHtml.name ? selectionHtml : null;
+    if (!document) {
+      data.delete("document");
+      if (!study?.document && !String(data.get("notes") ?? "").trim()) {
+        setError(notesRequired);
+        return;
+      }
+    }
     const selection = data.get("audio");
     const file = selection instanceof File && selection.size ? selection : null;
     if (file && file.size > audioLimit) {
@@ -46,6 +57,7 @@ export function StudyEditor({ study, topics, uploadMode, onClose, onSave }: {
     setSaving(true);
     setError("");
     try {
+      if (document) await readStudyDocument(document);
       if (file && extension && uploadMode === "blob") {
         if (uploaded.current?.file !== file) {
           setProgress(0);
@@ -83,7 +95,7 @@ export function StudyEditor({ study, topics, uploadMode, onClose, onSave }: {
         <div className="mb-4 flex justify-between gap-3">
           <div>
             <h2 id="editor-title" className="text-2xl font-extrabold">{study ? "Editar estudo" : "Novo estudo"}</h2>
-            <p className="text-muted">Escreva suas anotações e adicione um resumo em áudio.</p>
+            <p className="text-muted">Escreva anotações, importe um HTML ou anexe um resumo em áudio.</p>
           </div>
           <button type="button" className="icon-button" onClick={onClose} disabled={saving} aria-label="Fechar editor"><X size={20} /></button>
         </div>
@@ -93,7 +105,15 @@ export function StudyEditor({ study, topics, uploadMode, onClose, onSave }: {
           <datalist id="study-topics">{topics.map((topic) => <option key={topic} value={topic} />)}</datalist>
         </div>
         <label>Resumo <small>opcional</small><input name="summary" defaultValue={study?.summary} maxLength={260} placeholder="Uma frase sobre o estudo" /></label>
-        <label>Anotações<textarea name="notes" defaultValue={study?.notes} required maxLength={30000} rows={6} placeholder="Escreva aqui o que você aprendeu…" /></label>
+        <label>Anotações<textarea name="notes" defaultValue={study?.notes} required={!study?.document && !documentSelected} maxLength={30000} rows={4} placeholder="Escreva aqui o que você aprendeu…" /></label>
+        <div className="upload-area mb-3">
+          <div className="mb-2 flex items-center gap-2"><FileCode size={18} /><label htmlFor="document-file">Importar HTML <small>opcional · até 2 MB</small></label></div>
+          <input type="file" id="document-file" name="document" accept=".html,.htm,text/html" disabled={saving}
+            aria-describedby="document-hint" onChange={(event) => setDocumentSelected(Boolean(event.target.files?.length))} />
+          <p id="document-hint" className="mt-1 text-xs text-muted">
+            {study?.document ? "Selecione um arquivo para substituir o HTML atual." : "Use um arquivo completo em UTF-8. Com HTML, as anotações são opcionais."}
+          </p>
+        </div>
         <div className="upload-area">
           <div className="mb-2 flex items-center gap-2"><Upload size={18} /><label htmlFor="audio-file">Resumo em áudio <small>{uploadMode === "blob" ? "MP3 ou M4A · até 100 MB" : "opcional · até 100 MB"}</small></label></div>
           {uploadMode === "unavailable" && <p className="text-muted">O armazenamento de áudio ainda não está conectado.</p>}

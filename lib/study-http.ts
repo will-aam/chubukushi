@@ -1,6 +1,7 @@
-import { InputError, removeAudio, storeAudio } from "./audio";
+import { removeAudio, storeAudio } from "./audio";
 import { createStudy, updateStudy } from "./studies";
 import { audioMode, removeStoredAudio, verifyBlob } from "./stored-audio";
+import { InputError, notesRequired, readStudyDocument } from "./study-input";
 
 export async function saveStudy(request: Request, id?: string) {
   let localAudio: string | null = null;
@@ -13,10 +14,14 @@ export async function saveStudy(request: Request, id?: string) {
       return typeof value === "string" ? value.trim() : "";
     }
     const fields = { title: field("title"), category: field("category"), summary: field("summary"), notes: field("notes") };
-    if (!fields.title || !fields.category || !fields.notes || fields.title.length > 120 || fields.category.length > 40
+    if (!fields.title || !fields.category || fields.title.length > 120 || fields.category.length > 40
       || fields.summary.length > 260 || fields.notes.length > 30000) {
       throw new InputError("Preencha título, tópico e anotações dentro dos limites do formulário.");
     }
+    const document = data.get("document");
+    const html = document instanceof File && (document.name || document.size) ? await readStudyDocument(document) : undefined;
+    if (!id && !fields.notes && !html) throw new InputError(notesRequired);
+
     const file = data.get("audio");
     const uploaded = field("uploadedAudio");
     if (file instanceof File && file.size) {
@@ -25,10 +30,10 @@ export async function saveStudy(request: Request, id?: string) {
     }
     const audio = uploaded ? await verifyBlob(uploaded) : localAudio;
 
-    if (!id) return Response.json(await createStudy(fields, audio), { status: 201 });
+    if (!id) return Response.json(await createStudy(fields, audio, html), { status: 201 });
 
     const nextAudio = audio ?? (data.get("removeAudio") === "true" ? null : undefined);
-    const result = await updateStudy(id, fields, nextAudio);
+    const result = await updateStudy(id, fields, nextAudio, html);
     if (!result) {
       await removeAudio(localAudio);
       return Response.json({ message: "Estudo não encontrado." }, { status: 404 });

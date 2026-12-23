@@ -48,6 +48,7 @@ export function Library({ initialStudies, loadError = false, canManage = false, 
   const [playing, setPlaying] = useState(false);
   const [editing, setEditing] = useState<Study | null | undefined>();
   const [notice, setNotice] = useState("");
+  const [readerRevision, setReaderRevision] = useState(0);
   const player = useRef<AudioPlayer>(null);
   const input = useRef<HTMLInputElement>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -137,6 +138,7 @@ export function Library({ initialStudies, loadError = false, canManage = false, 
   function save(study: Study) {
     const next = editing ? studies.map((item) => item.id === study.id ? study : item) : [study, ...studies];
     setStudies(next);
+    if (study.document) setReaderRevision((revision) => revision + 1);
     if (!track || track.id === study.id && !study.audio) {
       setTrackId(next.find((item) => item.audio)?.id);
     }
@@ -238,8 +240,8 @@ export function Library({ initialStudies, loadError = false, canManage = false, 
                       </div>
                       {!detail.document && <div className="detail-cover"><Cover study={detail} /></div>}
                     </header>
-                    {detail.document && <DocumentReader key={detail.document} url={detail.document} title={detail.title} />}
-                    <section className="mt-6 max-w-3xl pb-5"><h2 className="section-title mb-3">Anotações</h2><div className="whitespace-pre-wrap break-words text-base leading-relaxed text-muted">{detail.notes}</div></section>
+                    {detail.document && <DocumentReader key={detail.document + ":" + readerRevision} url={detail.document} title={detail.title} />}
+                    {detail.notes && <section className="mt-6 max-w-3xl pb-5"><h2 className="section-title mb-3">Anotações</h2><div className="whitespace-pre-wrap break-words text-base leading-relaxed text-muted">{detail.notes}</div></section>}
                   </> : <div className="empty">Estudo não encontrado.</div>}
                 </article>
               ) : <>
@@ -275,7 +277,7 @@ export function Library({ initialStudies, loadError = false, canManage = false, 
                         <p className="line-clamp-2 text-xs text-muted">{study.summary || study.notes}</p>
                         <div className="mt-3 flex flex-wrap items-center gap-2 text-[11px] text-muted">
                           {study.audio ? <Headphones size={13} /> : <FileText size={13} />}
-                          {study.audio ? "Áudio e texto" : "Anotações"}<span aria-hidden>·</span><time dateTime={study.date}>{dateFormat.format(new Date(study.date)).replace(".", "")}</time>
+                          {study.audio ? "Áudio e texto" : study.document ? "Documento HTML" : "Anotações"}<span aria-hidden>·</span><time dateTime={study.date}>{dateFormat.format(new Date(study.date)).replace(".", "")}</time>
                         </div>
                       </div>
                     </article>)}

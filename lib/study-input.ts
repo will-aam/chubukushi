@@ -1,0 +1,22 @@
+export const documentLimit = 2 * 1024 * 1024;
+export const notesRequired = "Escreva anotações ou anexe um arquivo HTML.";
+
+export class InputError extends Error {}
+
+export async function readStudyDocument(file: File) {
+  if (!/\.html?$/i.test(file.name) || !file.size || file.size > documentLimit) {
+    throw new InputError("Selecione um arquivo .html ou .htm de até 2 MB.");
+  }
+
+  let html: string;
+  try {
+    html = new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer());
+  } catch {
+    throw new InputError("Salve o HTML com codificação UTF-8 e tente novamente.");
+  }
+
+  if (html.includes("\0") || !/<(?:!doctype\s+html\b|html[\s>]|head[\s>]|body[\s>])/i.test(html)) {
+    throw new InputError("Selecione um documento HTML completo.");
+  }
+  return html;
+}

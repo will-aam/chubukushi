@@ -44,4 +44,6 @@ Os arquivos de áudio continuam no disco em `data/audio/`, mesmo com Neon. Guard
 
 Na Vercel, configure `STUDY_ADMIN_KEY` como segredo do ambiente Production. Para aceitar novos áudios, conecte um Vercel Blob **público** e habilite a variável `BLOB_READ_WRITE_TOKEN` na conexão. Após atualizar o deploy, entre em `/admin` e use **Novo estudo** ou **Editar** para enviar MP3 ou M4A de até 100 MB. O áudio vai direto do navegador para o Blob, e o Neon registra a URL.
 
+No mesmo formulário, **Importar HTML** aceita arquivos completos `.html` ou `.htm` em UTF-8 de até 2 MB. Se enviar um HTML, as anotações ficam opcionais. O documento é salvo no Neon, aparece dentro do estudo e pode ser aberto em nova aba. Use um HTML autocontido, com estilos e scripts embutidos, pois o leitor bloqueia recursos externos.
+
 O disco em `data/audio/` continua disponível para desenvolvimento local. Em produção, o Vercel Blob no plano Hobby opera dentro da [franquia gratuita](https://vercel.com/docs/vercel-blob/usage-and-pricing).

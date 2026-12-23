@@ -41,9 +41,16 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
     const document = await getDocument((await context.params).id);
     if (!document) return new Response("Documento não encontrado.", { status: 404 });
     const embedded = new URL(request.url).searchParams.get("embed") === "1";
-    let html = document.html.replace(/<link\b[^>]+fonts\.(?:googleapis|gstatic)\.com[^>]*>/gi, "")
-      .replace(/<\/head>/i, (closingTag) => darkPalette + (embedded ? embeddedLayout : "") + closingTag);
-    if (embedded) html = html.replace(/<\/body>/i, (closingTag) => reportLayout + closingTag);
+    const styles = darkPalette + (embedded ? embeddedLayout : "");
+    let html = document.html.replace(/<link\b[^>]+fonts\.(?:googleapis|gstatic)\.com[^>]*>/gi, "");
+    if (/<\/head>/i.test(html)) html = html.replace(/<\/head>/i, (closingTag) => styles + closingTag);
+    else if (/<head(?:\s[^>]*|)>/i.test(html)) html = html.replace(/<head(?:\s[^>]*|)>/i, (openingTag) => openingTag + styles);
+    else html = html.replace(/^(\s*(?:<!doctype[^>]*>\s*)?(?:<html[^>]*>\s*)?)/i, (opening) => opening + "<head>" + styles + "</head>");
+
+    if (embedded) {
+      if (/<\/body>/i.test(html)) html = html.replace(/<\/body>/i, (closingTag) => reportLayout + closingTag);
+      else html += reportLayout;
+    }
     return new Response(html, { headers: {
       "Content-Type": "text/html; charset=utf-8",
       "Content-Security-Policy": "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; frame-ancestors 'self'",

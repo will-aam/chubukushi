@@ -1,5 +1,6 @@
 import { del, head } from "@vercel/blob";
-import { InputError, removeAudio } from "./audio";
+import { removeAudio } from "./audio";
+import { InputError } from "./study-input";
 import { audioBlobPath, audioLimit, cloudAudioExtension, cloudAudioFormats } from "./audio-formats";
 import type { AudioMode } from "./audio-formats";
 

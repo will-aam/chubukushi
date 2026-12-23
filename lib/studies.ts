@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { prisma, studyTable } from "./prisma";
 import { sqlite } from "./sqlite";
 import { audioBlobPath } from "./audio-formats";
+import { InputError, notesRequired } from "./study-input";
 import type { Study, StudyFields, StudyRow } from "./types";
 import examples from "../examples.json";
 
@@ -40,25 +41,42 @@ export async function getDocument(id: string) {
   return sqlite().prepare("SELECT html FROM study_documents WHERE study_id = ?").get(id) as { html: string } | undefined;
 }
 
-export async function createStudy(fields: StudyFields, audio: string | null) {
+export async function createStudy(fields: StudyFields, audio: string | null, html?: string) {
   const id = randomUUID();
   if (process.env.DATABASE_URL) {
-    return present(await prisma().study.create({ data: { id, ...fields, audio }, include: { document: documentId } }));
+    return present(await prisma().study.create({
+      data: { id, ...fields, audio, document: html ? { create: { html } } : undefined },
+      include: { document: documentId },
+    }));
   }
   const date = new Date().toISOString();
-  sqlite().prepare("INSERT INTO studies (id, title, category, summary, notes, audio, date) VALUES (?, ?, ?, ?, ?, ?, ?)")
-    .run(id, fields.title, fields.category, fields.summary, fields.notes, audio, date);
-  return present({ id, ...fields, audio, date, hasDocument: 0 });
+  const db = sqlite();
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    db.prepare("INSERT INTO studies (id, title, category, summary, notes, audio, date) VALUES (?, ?, ?, ?, ?, ?, ?)")
+      .run(id, fields.title, fields.category, fields.summary, fields.notes, audio, date);
+    if (html) db.prepare("INSERT INTO study_documents (study_id, html) VALUES (?, ?)").run(id, html);
+    db.exec("COMMIT");
+  } catch (error) {
+    db.exec("ROLLBACK");
+    throw error;
+  }
+  return present({ id, ...fields, audio, date, hasDocument: html ? 1 : 0 });
 }
 
-export async function updateStudy(id: string, fields: StudyFields, audio: string | null | undefined) {
+export async function updateStudy(id: string, fields: StudyFields, audio: string | null | undefined, html?: string) {
   if (process.env.DATABASE_URL) {
     return prisma().$transaction(async (tx) => {
       const rows = await tx.$queryRaw<Array<{ audio: string | null }>>`SELECT "audio" FROM ${studyTable()} WHERE "id" = ${id} FOR UPDATE`;
       if (!rows.length) return null;
       const existing = rows[0];
+      if (!fields.notes && !html && !await tx.studyDocument.findUnique({ where: { studyId: id }, select: { studyId: true } })) {
+        throw new InputError(notesRequired);
+      }
       const updated = await tx.study.update({
-        where: { id }, data: audio === undefined ? fields : { ...fields, audio }, include: { document: documentId },
+        where: { id },
+        data: { ...fields, audio, document: html ? { upsert: { create: { html }, update: { html } } } : undefined },
+        include: { document: documentId },
       });
       return { study: present(updated), obsoleteAudio: existing.audio === updated.audio ? null : existing.audio };
     });
@@ -72,11 +90,16 @@ export async function updateStudy(id: string, fields: StudyFields, audio: string
       db.exec("COMMIT");
       return null;
     }
+    if (!fields.notes && !html && !existing.hasDocument) throw new InputError(notesRequired);
     const nextAudio = audio === undefined ? existing.audio : audio;
     db.prepare("UPDATE studies SET title = ?, category = ?, summary = ?, notes = ?, audio = ? WHERE id = ?")
       .run(fields.title, fields.category, fields.summary, fields.notes, nextAudio, id);
+    if (html) db.prepare(`
+      INSERT INTO study_documents (study_id, html) VALUES (?, ?)
+      ON CONFLICT(study_id) DO UPDATE SET html = excluded.html
+    `).run(id, html);
     db.exec("COMMIT");
-    return { study: present({ ...existing, ...fields, audio: nextAudio }), obsoleteAudio: existing.audio === nextAudio ? null : existing.audio };
+    return { study: present({ ...existing, ...fields, audio: nextAudio, hasDocument: html ? 1 : existing.hasDocument }), obsoleteAudio: existing.audio === nextAudio ? null : existing.audio };
   } catch (error) {
     db.exec("ROLLBACK");
     throw error;

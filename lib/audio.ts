@@ -4,6 +4,7 @@ import { mkdir, stat, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { Readable } from "node:stream";
 import { dataFolder } from "./sqlite";
+import { InputError } from "./study-input";
 
 const audioFolder = path.join(dataFolder, "audio");
 const mimeTypes = new Map([
@@ -11,8 +12,6 @@ const mimeTypes = new Map([
   [".opus", "audio/ogg"], [".webm", "audio/webm"], [".aac", "audio/aac"], [".flac", "audio/flac"],
 ]);
 const audioName = /^[a-f\d-]{36}\.[a-z0-9]+$/;
-
-export class InputError extends Error {}
 
 export async function storeAudio(file: File) {
   const extension = path.extname(file.name).toLowerCase();
