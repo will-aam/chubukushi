@@ -1,0 +1,11 @@
+node_modules/
+.next/
+generated/
+data/
+.env*
+!.env.example
+*.log
+*.tsbuildinfo
+next-env.d.ts
+.vercel/
+/Brizola,_os_CIEPs_e_a_Crise_no_Rio.m4a

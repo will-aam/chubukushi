@@ -1,0 +1,29 @@
+import { PrismaNeon } from "@prisma/adapter-neon";
+import { Prisma, PrismaClient } from "../generated/prisma/client";
+
+const cache = globalThis as typeof globalThis & {
+  faixaPrisma?: { connectionString: string; client: PrismaClient };
+};
+
+function databaseSchema(connectionString = process.env.DATABASE_URL) {
+  return (connectionString && new URL(connectionString).searchParams.get("schema")) || "public";
+}
+
+export function studyTable() {
+  const schema = databaseSchema().replaceAll('"', '""');
+  return Prisma.raw(`"${schema}"."Study"`);
+}
+
+export function prisma() {
+  const connectionString = process.env.DATABASE_URL;
+  if (!connectionString) throw new Error("Configure DATABASE_URL para conectar ao Neon.");
+  if (cache.faixaPrisma?.connectionString !== connectionString) {
+    cache.faixaPrisma = {
+      connectionString,
+      client: new PrismaClient({
+        adapter: new PrismaNeon({ connectionString }, { schema: databaseSchema(connectionString) }),
+      }),
+    };
+  }
+  return cache.faixaPrisma.client;
+}

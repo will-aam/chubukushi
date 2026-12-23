@@ -1,0 +1,47 @@
+[
+  {
+    "id": "pratica-deliberada",
+    "title": "O poder da prática deliberada",
+    "category": "Aprendizagem",
+    "summary": "Como transformar horas de estudo em progresso real com metas claras, feedback e prática intencional.",
+    "notes": "Praticar de forma deliberada significa escolher uma habilidade específica para melhorar e trabalhar com atenção total naquele ponto. A qualidade da repetição conta mais que o tempo acumulado.\n\nUm ciclo simples\n\n1. Escolha uma tarefa pequena que você ainda não domina.\n2. Defina como vai saber se melhorou.\n3. Faça uma tentativa e obtenha feedback.\n4. Ajuste um aspecto na próxima tentativa.\n\nPara testar: ao estudar um assunto novo, tente explicá-lo em voz alta em dois minutos. Anote onde travou e use isso para escolher o próximo exercício.",
+    "image": "/assets/vinil.webp",
+    "audio": "/assets/audio/pratica-deliberada.wav",
+    "date": "2026-12-19T15:00:00.000Z",
+    "featured": true,
+    "example": true
+  },
+  {
+    "id": "memoria-ativa",
+    "title": "Memória ativa na prática",
+    "category": "Aprendizagem",
+    "summary": "O que muda quando você tenta lembrar uma ideia antes de consultar suas anotações.",
+    "notes": "A recuperação ativa é o esforço de buscar uma informação na memória antes de olhar a resposta. Uma forma simples de fazer isso é fechar o material e escrever o que você lembra em uma folha em branco.\n\nCompare com suas anotações e marque os conceitos que ficaram faltando. Transforme esses pontos em perguntas curtas e retome as perguntas em outro dia.\n\nExperimento: depois da próxima leitura, responda em voz alta três perguntas sobre o texto sem consultar a página.",
+    "image": "/assets/memoria.webp",
+    "audio": "/assets/audio/memoria-ativa.wav",
+    "date": "2026-12-18T15:00:00.000Z",
+    "example": true
+  },
+  {
+    "id": "javascript-assincrono",
+    "title": "Entendendo o JavaScript assíncrono",
+    "category": "Tecnologia",
+    "summary": "Um mapa mental de promessas, async/await e da fila de tarefas do JavaScript.",
+    "notes": "Uma promessa representa um resultado que pode chegar depois. Ela começa pendente e pode ser cumprida com um valor ou rejeitada com um erro.\n\nDentro de uma função assíncrona, await pausa a continuação daquela função até a promessa se resolver. Enquanto isso, o restante do programa pode continuar. Um bloco try/catch permite lidar com falhas.\n\nExperimento: coloque um console.log antes e depois de um await, e outro fora da função. Observe a ordem das mensagens e explique o que aconteceu.",
+    "image": "/assets/javascript.webp",
+    "audio": "/assets/audio/javascript-assincrono.wav",
+    "date": "2026-12-15T15:00:00.000Z",
+    "example": true
+  },
+  {
+    "id": "pensar-sistemas",
+    "title": "Uma introdução ao pensamento sistêmico",
+    "category": "Ideias",
+    "summary": "Como enxergar conexões, consequências e ciclos em problemas do dia a dia.",
+    "notes": "Pensar em sistemas é observar como as partes se influenciam ao longo do tempo. Um efeito pode voltar e mudar a própria causa, criando um ciclo de retroalimentação.\n\nPense no seu sono. Dormir pouco pode diminuir a concentração e atrasar uma tarefa. O atraso pode empurrar o trabalho para mais tarde, reduzindo novamente o tempo de sono.\n\nExperimento: desenhe as etapas de um problema recorrente com setas entre elas. Procure o ponto em que uma pequena intervenção pode mudar o ciclo.",
+    "image": "/assets/sistemas.webp",
+    "audio": "/assets/audio/pensar-sistemas.wav",
+    "date": "2026-12-12T15:00:00.000Z",
+    "example": true
+  }
+]

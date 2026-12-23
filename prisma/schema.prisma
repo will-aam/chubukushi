@@ -1,0 +1,27 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model Study {
+  id        String         @id
+  title     String
+  category  String
+  summary   String
+  notes     String
+  audio     String?
+  date      DateTime       @default(now())
+  document  StudyDocument?
+
+  @@index([date])
+}
+
+model StudyDocument {
+  studyId String @id
+  html    String
+  study   Study  @relation(fields: [studyId], references: [id], onDelete: Cascade)
+}
