@@ -29,8 +29,14 @@ export function StudyEditor({ study, topics, uploadMode, onClose, onSave }: {
 
   useEffect(() => {
     dialog.current?.showModal();
-    title.current?.focus();
+    if (window.matchMedia("(pointer: fine)").matches) title.current?.focus();
   }, []);
+
+  function dismiss() {
+    if (saving) return;
+    dialog.current?.close();
+    onClose();
+  }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -100,6 +106,7 @@ export function StudyEditor({ study, topics, uploadMode, onClose, onSave }: {
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.message || "Não foi possível salvar.");
+      dialog.current?.close();
       onSave(result);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Não foi possível salvar.");
@@ -111,47 +118,51 @@ export function StudyEditor({ study, topics, uploadMode, onClose, onSave }: {
   return (
     <dialog ref={dialog} className="editor" aria-labelledby="editor-title" onCancel={(event) => {
       event.preventDefault();
-      if (!saving) onClose();
+      dismiss();
     }}>
-      <form onSubmit={submit}>
-        <div className="mb-4 flex justify-between gap-3">
+      <form className="editor-form" onSubmit={submit}>
+        <div className="editor-header">
           <div>
-            <h2 id="editor-title" className="text-2xl font-extrabold">{study ? "Editar estudo" : "Novo estudo"}</h2>
+            <h2 id="editor-title">{study ? "Editar estudo" : "Novo estudo"}</h2>
             <p className="text-muted">Escreva anotações, importe um HTML ou anexe um resumo em áudio.</p>
           </div>
-          <button type="button" className="icon-button" onClick={onClose} disabled={saving} aria-label="Fechar editor"><X size={20} /></button>
+          <button type="button" className="icon-button" onClick={dismiss} disabled={saving} aria-label="Fechar editor"><X size={20} /></button>
         </div>
-        <div className="grid gap-x-3 sm:grid-cols-[1.4fr_1fr]">
-          <label>Título<input ref={title} name="title" defaultValue={study?.title} required maxLength={120} placeholder="O que você estudou?" /></label>
-          <label>Tópico<input name="category" defaultValue={study?.category} required maxLength={40} list="study-topics" placeholder="Ex. Tecnologia" /></label>
-          <datalist id="study-topics">{topics.map((topic) => <option key={topic} value={topic} />)}</datalist>
+        <div className="editor-body">
+          <div className="grid gap-x-3 sm:grid-cols-[1.4fr_1fr]">
+            <label>Título<input ref={title} name="title" defaultValue={study?.title} required maxLength={120} placeholder="O que você estudou?" /></label>
+            <label>Tópico<input name="category" defaultValue={study?.category} required maxLength={40} list="study-topics" placeholder="Ex. Tecnologia" /></label>
+            <datalist id="study-topics">{topics.map((topic) => <option key={topic} value={topic} />)}</datalist>
+          </div>
+          <label>Resumo <small>opcional</small><input name="summary" defaultValue={study?.summary} maxLength={260} placeholder="Uma frase sobre o estudo" /></label>
+          <CoverPicker current={study?.cover} disabled={saving} canUpload={uploadMode !== "unavailable"} />
+          <label>Anotações<textarea name="notes" defaultValue={study?.notes} required={!study?.document && !documentSelected} maxLength={30000} rows={4} placeholder="Escreva aqui o que você aprendeu…" /></label>
+          <div className="upload-area mb-3">
+            <div className="mb-2 flex items-center gap-2"><FileCode size={18} /><label htmlFor="document-file">Importar HTML <small>opcional · até 2 MB</small></label></div>
+            <input type="file" id="document-file" name="document" accept=".html,.htm,text/html" disabled={saving}
+              aria-describedby="document-hint" onChange={(event) => setDocumentSelected(Boolean(event.target.files?.length))} />
+            <p id="document-hint" className="mt-1 text-xs text-muted">
+              {study?.document ? "Selecione um arquivo para substituir o HTML atual." : "Use um arquivo completo em UTF-8. Com HTML, as anotações são opcionais."}
+            </p>
+          </div>
+          <div className="upload-area">
+            <div className="mb-2 flex items-center gap-2"><Upload size={18} /><label htmlFor="audio-file">Resumo em áudio <small>{uploadMode === "blob" ? "MP3 ou M4A · até 100 MB" : "opcional · até 100 MB"}</small></label></div>
+            {uploadMode === "unavailable" && <p className="text-muted">O armazenamento de áudio ainda não está conectado.</p>}
+            <input type="file" id="audio-file" name="audio" disabled={saving || uploadMode === "unavailable"}
+              accept={uploadMode === "blob" ? ".mp3,.m4a,audio/mpeg,audio/mp4" : "audio/*,.mp3,.wav,.m4a,.ogg,.opus,.webm,.aac,.flac"} />
+            {progress !== undefined && <div className="mt-3">
+              <label htmlFor="audio-progress">Enviando áudio · {progress}%</label>
+              <progress id="audio-progress" className="w-full accent-red-500" max={100} value={progress} />
+            </div>}
+          </div>
+          {study?.audio && <label className="mt-3"><input type="checkbox" name="removeAudio" value="true" className="mr-2" />Remover o áudio atual</label>}
         </div>
-        <label>Resumo <small>opcional</small><input name="summary" defaultValue={study?.summary} maxLength={260} placeholder="Uma frase sobre o estudo" /></label>
-        <CoverPicker current={study?.cover} disabled={saving} canUpload={uploadMode !== "unavailable"} />
-        <label>Anotações<textarea name="notes" defaultValue={study?.notes} required={!study?.document && !documentSelected} maxLength={30000} rows={4} placeholder="Escreva aqui o que você aprendeu…" /></label>
-        <div className="upload-area mb-3">
-          <div className="mb-2 flex items-center gap-2"><FileCode size={18} /><label htmlFor="document-file">Importar HTML <small>opcional · até 2 MB</small></label></div>
-          <input type="file" id="document-file" name="document" accept=".html,.htm,text/html" disabled={saving}
-            aria-describedby="document-hint" onChange={(event) => setDocumentSelected(Boolean(event.target.files?.length))} />
-          <p id="document-hint" className="mt-1 text-xs text-muted">
-            {study?.document ? "Selecione um arquivo para substituir o HTML atual." : "Use um arquivo completo em UTF-8. Com HTML, as anotações são opcionais."}
-          </p>
-        </div>
-        <div className="upload-area">
-          <div className="mb-2 flex items-center gap-2"><Upload size={18} /><label htmlFor="audio-file">Resumo em áudio <small>{uploadMode === "blob" ? "MP3 ou M4A · até 100 MB" : "opcional · até 100 MB"}</small></label></div>
-          {uploadMode === "unavailable" && <p className="text-muted">O armazenamento de áudio ainda não está conectado.</p>}
-          <input type="file" id="audio-file" name="audio" disabled={saving || uploadMode === "unavailable"}
-            accept={uploadMode === "blob" ? ".mp3,.m4a,audio/mpeg,audio/mp4" : "audio/*,.mp3,.wav,.m4a,.ogg,.opus,.webm,.aac,.flac"} />
-          {progress !== undefined && <div className="mt-3">
-            <label htmlFor="audio-progress">Enviando áudio · {progress}%</label>
-            <progress id="audio-progress" className="w-full accent-red-500" max={100} value={progress} />
-          </div>}
-        </div>
-        {study?.audio && <label className="mt-3"><input type="checkbox" name="removeAudio" value="true" className="mr-2" />Remover o áudio atual</label>}
-        {error && <p role="alert" className="mt-3 text-red-300">{error}</p>}
-        <div className="mt-5 flex justify-end gap-2">
-          <button type="button" className="button secondary" onClick={onClose} disabled={saving}>Cancelar</button>
-          <button type="submit" className="button primary" disabled={saving}>{saving ? "Salvando…" : study ? "Salvar alterações" : "Publicar estudo"}</button>
+        <div className="editor-footer">
+          {error && <p role="alert" className="mb-3 text-red-300">{error}</p>}
+          <div className="editor-actions">
+            <button type="button" className="button secondary" onClick={dismiss} disabled={saving}>Cancelar</button>
+            <button type="submit" className="button primary" disabled={saving}>{progress !== undefined ? "Enviando áudio · " + progress + "%" : saving ? "Salvando…" : study ? "Salvar alterações" : "Publicar estudo"}</button>
+          </div>
         </div>
       </form>
     </dialog>

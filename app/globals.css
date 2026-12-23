@@ -16,8 +16,9 @@
   --edge-glass: inset 0 1px #ffffff24, inset 0 -1px #0008;
   --shadow-glass: 0 16px 42px #0009;
 }
-html, .editor { scrollbar-width: none; }
-html::-webkit-scrollbar, .editor::-webkit-scrollbar { display: none; }
+html, .editor-body { scrollbar-width: none; }
+html::-webkit-scrollbar, .editor-body::-webkit-scrollbar { display: none; }
+html:has(.editor[open]) { overflow: hidden; }
 body {
   margin: 0;
   background: radial-gradient(ellipse at 72% 0%, #191919 0%, transparent 46%), var(--background);
@@ -137,11 +138,36 @@ button:disabled { cursor: default; opacity: .45; }
 .speed { padding: 3px 4px; font-size: 11px; font-weight: 800; color: #ddd; }
 .speed:hover { color: #ff777c; }
 
-.editor { position: fixed; inset: 0; margin: auto; width: min(600px, calc(100% - 24px)); max-height: calc(100dvh - 25px); overflow-y: auto; border: 1px solid #454545; border-radius: 13px; padding: 22px; background: #171717; color: #f7f7f7; }
-.editor::backdrop { background: #000c; backdrop-filter: blur(3px); }
+.editor {
+  --editor-gutter: clamp(22px, 4vw, 38px);
+  position: fixed;
+  inset: 0 0 0 auto;
+  margin: 0;
+  width: min(100%, 720px);
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  overflow: hidden;
+  border-left: 1px solid #353535;
+  background: #121212;
+  color: #f7f7f7;
+  box-shadow: -24px 0 70px #0009;
+}
+.editor[open] { animation: editor-slide-in 220ms cubic-bezier(.2,.75,.25,1) both; }
+.editor::backdrop { background: #0009; backdrop-filter: blur(3px); }
+@keyframes editor-slide-in { from { transform: translateX(100%); } to { transform: translateX(0); } }
+.editor-form { height: 100%; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
+.editor-header, .editor-body, .editor-footer { padding-inline: var(--editor-gutter); }
+.editor-header { display: flex; justify-content: space-between; gap: 14px; padding-top: calc(24px + env(safe-area-inset-top)); padding-bottom: 18px; border-bottom: 1px solid var(--line); }
+.editor-header h2 { margin-bottom: 4px; font-size: clamp(24px, 4vw, 32px); font-weight: 800; letter-spacing: -.04em; line-height: 1.15; }
+.editor-header .icon-button { width: 42px; height: 42px; }
+.editor-body { overflow-y: auto; overscroll-behavior: contain; padding-top: 22px; padding-bottom: 24px; }
+.editor-footer { padding-top: 14px; padding-bottom: calc(14px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
+.editor-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.editor-actions .button { min-height: 44px; }
 .editor label { display: block; font-size: 12px; font-weight: 800; }
 .editor label small { margin-left: 3px; font-weight: 500; color: var(--color-muted); }
-.editor input:not([type=file],[type=checkbox]), .editor textarea { display: block; width: 100%; margin: 4px 0 11px; padding: 8px 10px; border: 1px solid #404040; border-radius: 7px; color: #fff; background: #0d0d0d; font-weight: 500; }
+.editor input:not([type=file],[type=checkbox]), .editor textarea { display: block; width: 100%; margin: 6px 0 15px; padding: 10px 12px; border: 1px solid #404040; border-radius: 8px; color: #fff; background: #0d0d0d; font-size: 14px; font-weight: 500; }
 .editor textarea { resize: vertical; }
 .editor input[type=file] { width: 100%; font-size: 12px; }
 .editor input::file-selector-button { margin-right: 8px; padding: 5px 8px; background: #303030; color: white; border-radius: 5px; cursor: pointer; }
@@ -160,6 +186,17 @@ button:disabled { cursor: default; opacity: .45; }
 .cover-upload { margin-top: 7px; }
 .editor .cover-upload label { display: flex; align-items: center; flex-wrap: wrap; column-gap: 5px; margin-bottom: 4px; }
 .cover-preview { width: 120px; aspect-ratio: 1.73; margin-top: 7px; }
+
+@media (max-width: 600px) {
+  .editor { --editor-gutter: 16px; border-left: 0; }
+  .editor-header { padding-top: calc(15px + env(safe-area-inset-top)); padding-bottom: 12px; }
+  .editor-body { padding-block: 16px; }
+  .editor input:not([type=file],[type=checkbox]), .editor textarea { font-size: 16px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .editor[open] { animation: none; }
+}
 .toast { position: fixed; z-index: 11; right: 16px; bottom: calc(var(--player-height) + var(--dock-gap) + 10px); max-width: calc(100% - 32px); padding: 9px 13px; background: #211719; border: 1px solid #57292e; border-radius: 10px; }
 
 @media (max-width: 1050px) {
