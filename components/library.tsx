@@ -203,21 +203,19 @@ export function Library({ initialStudies, loadError = false, canManage = false, 
           </div>
         </aside>
         <div className="workspace">
-          <header className="topbar">
-            <a href="#biblioteca" className="brand-mark mobile-brand" aria-label="Chubukushi, início"><Image src="/logo.png" alt="" width={35} height={35} /></a>
-            <label className="search">
-              <Search size={17} aria-hidden />
-              <input ref={input} type="search" placeholder="Buscar estudos…" aria-label="Buscar estudos" value={search} onChange={(event) => {
+          <div className="floating-controls">
+            <div className="search" role="search" aria-label="Biblioteca">
+              <Search size={18} aria-hidden />
+              <input ref={input} type="search" placeholder="Buscar estudos…" aria-label="Buscar estudos" aria-keyshortcuts="/" value={search} onChange={(event) => {
                 setSearch(event.target.value);
                 if (route.page === "estudo") location.hash = "#biblioteca";
               }} />
-              <kbd>/</kbd>
-            </label>
-            {canManage && <div className="flex shrink-0 items-center gap-2">
+            </div>
+            {canManage && <div className="admin-controls flex shrink-0 items-center gap-2">
               <button className="button primary" type="button" onClick={() => setEditing(null)}><Plus size={16} />Novo estudo</button>
               <form action={leave}><button type="submit" className="button secondary">Sair</button></form>
             </div>}
-          </header>
+          </div>
           <main className="main">
             {loadError ? <div className="empty"><h1 className="text-lg font-bold">Não foi possível carregar os estudos</h1><p>Verifique a configuração do banco de dados e atualize a página.</p></div> :
               route.page === "estudo" ? (

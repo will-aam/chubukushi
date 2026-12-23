@@ -19,8 +19,8 @@ export function DocumentReader({ url, title }: { url: string; title: string }) {
       }
       if (data?.type === "chubukushi:section" && typeof data.offset === "number"
         && Number.isFinite(data.offset) && data.offset >= 0 && data.offset <= element.clientHeight) {
-        const headerBottom = document.querySelector(".topbar")?.getBoundingClientRect().bottom ?? 0;
-        window.scrollTo(0, window.scrollY + element.getBoundingClientRect().top + data.offset - headerBottom - 14);
+        const searchBottom = document.querySelector(".search")?.getBoundingClientRect().bottom ?? 0;
+        window.scrollTo(0, window.scrollY + element.getBoundingClientRect().top + data.offset - searchBottom - 14);
       }
     }
     window.addEventListener("message", receive);
