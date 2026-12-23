@@ -18,7 +18,8 @@ export function studyTable() {
 export function prisma() {
   const connectionString = process.env.DATABASE_URL;
   if (!connectionString) throw new Error("Configure DATABASE_URL para conectar ao Neon.");
-  if (cache.faixaPrisma?.connectionString !== connectionString) {
+  // Next.js can keep the global cache during a hot reload of the generated client.
+  if (cache.faixaPrisma?.connectionString !== connectionString || !(cache.faixaPrisma.client instanceof PrismaClient)) {
     cache.faixaPrisma = {
       connectionString,
       client: new PrismaClient({

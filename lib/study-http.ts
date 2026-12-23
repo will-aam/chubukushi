@@ -63,6 +63,10 @@ export async function saveStudy(request: Request, id?: string) {
   } catch (error) {
     await Promise.all([removeAudio(localAudio), removeCover(localCover)]);
     if (error instanceof InputError) return Response.json({ message: error.message }, { status: 400 });
+    console.error("Falha ao salvar estudo.", {
+      type: error instanceof Error ? error.name : typeof error,
+      code: error instanceof Error && "code" in error ? error.code : undefined,
+    });
     return databaseError();
   }
 }
