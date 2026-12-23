@@ -1,4 +1,4 @@
-# Estudo em Faixa
+# Chubukushi
 
 Blog pessoal de anotações e resumos em áudio feito com Next.js, React, Tailwind CSS e Prisma. O player usa [React H5 Audio Player](https://github.com/lhz516/react-h5-audio-player), licenciado sob MIT.
 
@@ -12,7 +12,7 @@ pnpm db:generate
 pnpm dev
 ```
 
-Abra [Estudo em Faixa](http://localhost:3000). Sem uma URL de conexão configurada, o site usa o SQLite em `data/studies.sqlite`, inclusive para manter os estudos da versão anterior acessíveis.
+Abra [Chubukushi](http://localhost:3000). Sem uma URL de conexão configurada, o site usa o SQLite em `data/studies.sqlite`, inclusive para manter os estudos da versão anterior acessíveis.
 
 ## Administrar a biblioteca
 

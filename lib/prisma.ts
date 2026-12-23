@@ -1,12 +1,13 @@
 import { PrismaNeon } from "@prisma/adapter-neon";
 import { Prisma, PrismaClient } from "../generated/prisma/client";
+import { defaultDatabaseSchema } from "./database-url";
 
 const cache = globalThis as typeof globalThis & {
   faixaPrisma?: { connectionString: string; client: PrismaClient };
 };
 
 function databaseSchema(connectionString = process.env.DATABASE_URL) {
-  return (connectionString && new URL(connectionString).searchParams.get("schema")) || "public";
+  return (connectionString && new URL(connectionString).searchParams.get("schema")) || defaultDatabaseSchema;
 }
 
 export function studyTable() {

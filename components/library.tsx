@@ -185,9 +185,9 @@ export function Library({ initialStudies, loadError = false, canManage = false }
     <>
       <div className="shell">
         <aside className="sidebar" aria-label="Navegação principal">
-          <a className="brand" href="#biblioteca" aria-label="Estudo em Faixa, início">
+          <a className="brand" href="#biblioteca" aria-label="Chubukushi, início">
             <span className="brand-mark"><Image src="/logo.png" alt="" width={42} height={42} /></span>
-            <span className="brand-name"><strong>Estudo em Faixa</strong><small>DIÁRIO DE ESTUDOS</small></span>
+            <span className="brand-name"><strong>Chubukushi</strong><small>DIÁRIO DE ESTUDOS</small></span>
           </a>
           <nav className="navigation">
             {navigation.map(({ id, label, icon: Icon }) => <a key={id} href={"#" + id} aria-current={activePage.id === id && route.page !== "estudo" ? "page" : undefined}><Icon size={18} />{label}</a>)}
@@ -199,7 +199,7 @@ export function Library({ initialStudies, loadError = false, canManage = false }
         </aside>
         <div className="min-w-0">
           <header className="topbar">
-            <a href="#biblioteca" className="brand-mark mobile-brand" aria-label="Estudo em Faixa, início"><Image src="/logo.png" alt="" width={35} height={35} /></a>
+            <a href="#biblioteca" className="brand-mark mobile-brand" aria-label="Chubukushi, início"><Image src="/logo.png" alt="" width={35} height={35} /></a>
             <label className="search">
               <Search size={17} aria-hidden />
               <input ref={input} type="search" placeholder="Buscar estudos…" aria-label="Buscar estudos" value={search} onChange={(event) => {

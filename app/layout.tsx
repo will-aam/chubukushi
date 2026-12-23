@@ -4,7 +4,7 @@ import "react-h5-audio-player/lib/styles.css";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Estudo em Faixa",
+  title: "Chubukushi",
   description: "Seu caderno de estudos em texto e áudio.",
   icons: { icon: { url: "/logo.png", type: "image/png" } },
 };
