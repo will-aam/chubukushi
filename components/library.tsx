@@ -195,15 +195,15 @@ export function Library({ initialStudies, loadError = false, canManage = false, 
             <span className="brand-mark"><Image src="/logo.png" alt="" width={42} height={42} /></span>
             <span className="brand-name"><strong>Chubukushi</strong><small>DIÁRIO DE ESTUDOS</small></span>
           </a>
-          <nav className="navigation">
-            {navigation.map(({ id, label, icon: Icon }) => <a key={id} href={"#" + id} title={label} aria-current={activePage.id === id && route.page !== "estudo" ? "page" : undefined}><Icon size={18} /><span>{label}</span></a>)}
+          <nav className="navigation" aria-label="Seções da biblioteca">
+            {navigation.map(({ id, label, icon: Icon }) => <a key={id} href={"#" + id} title={label} aria-current={(route.page === "estudo" ? returnPage : activePage.id) === id ? "page" : undefined}><Icon size={18} aria-hidden /><span>{label}</span></a>)}
           </nav>
           <div className="sidebar-foot">
             <span className="foot-icon"><Disc3 size={18} /></span>
             <div><strong className="block text-xs">Meu espaço</strong><small className="text-[11px] text-muted">{studies.length} {studies.length === 1 ? "estudo na coleção" : "estudos na coleção"}</small></div>
           </div>
         </aside>
-        <div className="min-w-0">
+        <div className="workspace">
           <header className="topbar">
             <a href="#biblioteca" className="brand-mark mobile-brand" aria-label="Chubukushi, início"><Image src="/logo.png" alt="" width={35} height={35} /></a>
             <label className="search">
@@ -249,7 +249,7 @@ export function Library({ initialStudies, loadError = false, canManage = false, 
                   <h1>{activePage.heading}</h1>
                   <p className="mt-2 text-muted">{activePage.description}</p>
                 </header>
-                {featured && <section className={"hero" + (featured.document ? " hero-document" : "")} aria-labelledby="featured-title">
+                {featured && <section className="hero" aria-labelledby="featured-title">
                   <div className="hero-content">
                     <div className="topic flex items-center gap-2">{featured.document ? <FileText size={15} /> : <AudioLines size={16} />}Estudo em destaque</div>
                     <h2 id="featured-title">{featured.title}</h2>

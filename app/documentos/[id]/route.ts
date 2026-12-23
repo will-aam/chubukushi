@@ -4,6 +4,7 @@ import { databaseError } from "../../../lib/study-http";
 const darkPalette = `<style>
 :root {
   color-scheme: dark;
+  scrollbar-width: none;
   --background: #0d0d0d; --surface-container-low: #171717; --surface-container: #212121; --surface-container-high: #2a2a2a;
   --on-surface: #fff; --on-surface-variant: #c8c8c8; --outline: #a0a0a0; --outline-variant: #444;
   --primary: #ff585d; --primary-hover: #ff8387; --on-primary: #080808;
@@ -12,6 +13,7 @@ const darkPalette = `<style>
   --data-1: #f33; --data-2: #fff; --data-3: #aaa; --data-4: #ff999c; --data-context: #666;
   --positive: #e8e8e8; --warning: #ff999c; --focus: #ff585d;
 }
+html::-webkit-scrollbar { display: none; }
 </style>`;
 
 const embeddedLayout = `<style>
