@@ -37,6 +37,7 @@ export function StudyEditor({ study, topics, taxonomy, series, uploadMode, onClo
   const [dirty, setDirty] = useState(false);
   const [activeTab, setActiveTab] = useState<EditorTab>("content");
   const [saving, setSaving] = useState(false);
+  const [coverCompressing, setCoverCompressing] = useState(false);
   const [error, setError] = useState("");
   const [progress, setProgress] = useState<number>();
   const [category, setCategory] = useState(study?.category ?? "");
@@ -46,6 +47,7 @@ export function StudyEditor({ study, topics, taxonomy, series, uploadMode, onClo
   const nextEpisode = (selectedSeries?.studyIds.length ?? 0) + 1;
   const uploaded = useRef(new Map<File, string>());
   const savedRef = useRef(false);
+  const compressedCoverRef = useRef<File | null>(null);
 
   function cleanupCloudRefs(references: string[]) {
     const unique = [...new Set(references.filter(Boolean))];
@@ -126,7 +128,7 @@ export function StudyEditor({ study, topics, taxonomy, series, uploadMode, onClo
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (saving) return;
+    if (saving || coverCompressing) return;
     const form = event.currentTarget;
     const submitter = (event.nativeEvent as SubmitEvent).submitter;
     const draft = submitter instanceof HTMLButtonElement && submitter.value === "draft";
@@ -209,12 +211,16 @@ export function StudyEditor({ study, topics, taxonomy, series, uploadMode, onClo
       }
       if (!(selected instanceof File && selected.name) || uploadMode !== "local") data.delete(kind);
     }
-    if (!draft && !document && !study?.document && !documents.length && !study?.attachments?.pdf && !study?.attachments?.docx
-      && !file && !(study?.audio && data.get("removeAudio") !== "true") && !String(data.get("notes") ?? "").trim()) {
+    const hasExistingDocument = Boolean(study?.document && data.get("removeDocument") !== "true");
+    const hasExistingPdf = Boolean(study?.attachments?.pdf && data.get("removePdf") !== "true");
+    const hasExistingDocx = Boolean(study?.attachments?.docx && data.get("removeDocx") !== "true");
+    const hasExistingAudio = Boolean(study?.audio && data.get("removeAudio") !== "true");
+    if (!draft && !document && !hasExistingDocument && !documents.length && !hasExistingPdf && !hasExistingDocx
+      && !file && !hasExistingAudio && !String(data.get("notes") ?? "").trim()) {
       showFieldError("content", notesRequired, form.querySelector("textarea"));
       return;
     }
-    const selectedCover = data.get("coverFile");
+    const selectedCover = compressedCoverRef.current ?? data.get("coverFile");
     const coverFile = data.get("coverChoice") === "custom" && selectedCover instanceof File && selectedCover.size ? selectedCover : null;
     const imageExtension = coverFile ? coverExtension(coverFile.name) : null;
     if (data.get("coverChoice") === "custom" && (!coverFile || !imageExtension || coverFile.size > coverLimit)) {
@@ -222,6 +228,7 @@ export function StudyEditor({ study, topics, taxonomy, series, uploadMode, onClo
       return;
     }
     if (!coverFile || uploadMode !== "local") data.delete("coverFile");
+    else data.set("coverFile", coverFile);
     if (file && file.size > audioLimit) {
       showFieldError("audio", "O áudio deve ter até 100 MB.", form.querySelector("#audio-file"));
       return;
@@ -379,6 +386,12 @@ export function StudyEditor({ study, topics, taxonomy, series, uploadMode, onClo
               <p id="document-hint" className="mt-1 text-xs text-muted">
                 {study?.document ? "Selecione um arquivo para substituir o HTML atual." : "Use um arquivo completo em UTF-8. Com HTML, as anotações são opcionais."}
               </p>
+              {study?.document && (
+                <label className="mt-2">
+                  <input type="checkbox" name="removeDocument" value="true" className="mr-2" disabled={saving} />
+                  Remover o documento HTML atual
+                </label>
+              )}
             </div>
             <label>Anotações<textarea name="notes" defaultValue={study?.notes} maxLength={30000} rows={4} placeholder="Escreva aqui o que você aprendeu…" /></label>
             <label>Resumo <small>opcional</small><input name="summary" defaultValue={study?.summary} maxLength={260} placeholder="Uma frase sobre o estudo" /></label>
@@ -423,7 +436,14 @@ export function StudyEditor({ study, topics, taxonomy, series, uploadMode, onClo
             </details>
           </div>
           <div role="tabpanel" id="editor-panel-cover" aria-labelledby="editor-tab-cover" hidden={activeTab !== "cover"}>
-            <CoverPicker current={study?.cover} disabled={saving} canUpload={uploadMode !== "unavailable"} onChange={() => setDirty(true)} />
+            <CoverPicker
+              current={study?.cover}
+              disabled={saving}
+              canUpload={uploadMode !== "unavailable"}
+              onChange={() => setDirty(true)}
+              onFileChange={(next) => { compressedCoverRef.current = next; }}
+              onCompressingChange={setCoverCompressing}
+            />
           </div>
           <div role="tabpanel" id="editor-panel-audio" aria-labelledby="editor-tab-audio" hidden={activeTab !== "audio"}>
             <div className="upload-area">
@@ -445,7 +465,15 @@ export function StudyEditor({ study, topics, taxonomy, series, uploadMode, onClo
                   <label htmlFor={"attachment-" + kind}>{kind === "pdf" ? "Documento PDF" : "Documento Word (DOCX)"} <small>opcional · até 10 MB</small></label>
                   <input type="file" id={"attachment-" + kind} name={kind} accept={"." + kind}
                     disabled={saving || uploadMode === "unavailable"} />
-                  {study?.attachments[kind] && <p className="mt-1 break-words text-xs text-muted">Arquivo atual: {study.attachments[kind].name}</p>}
+                  {study?.attachments[kind] && (
+                    <>
+                      <p className="mt-1 break-words text-xs text-muted">Arquivo atual: {study.attachments[kind].name}</p>
+                      <label className="mt-2">
+                        <input type="checkbox" name={kind === "pdf" ? "removePdf" : "removeDocx"} value="true" className="mr-2" disabled={saving} />
+                        Remover o {kind.toUpperCase()} atual
+                      </label>
+                    </>
+                  )}
                 </div>
               ))}
             </div>
@@ -455,8 +483,8 @@ export function StudyEditor({ study, topics, taxonomy, series, uploadMode, onClo
           {error && <p role="alert" className="mb-3 text-red-300">{error}</p>}
           <div className="editor-actions">
             <button type="button" className="button secondary" onClick={dismiss} disabled={saving}>Cancelar</button>
-            {!study?.published && <button type="submit" name="intent" value="draft" className="button secondary" disabled={saving}>Salvar rascunho</button>}
-            <button type="submit" name="intent" value="publish" className="button primary" disabled={saving}>{progress !== undefined ? "Enviando áudio · " + progress + "%" : saving ? "Salvando…" : study?.published ? "Salvar alterações" : "Publicar estudo"}</button>
+            {!study?.published && <button type="submit" name="intent" value="draft" className="button secondary" disabled={saving || coverCompressing}>Salvar rascunho</button>}
+            <button type="submit" name="intent" value="publish" className="button primary" disabled={saving || coverCompressing}>{coverCompressing ? "Otimizando capa…" : progress !== undefined ? "Enviando áudio · " + progress + "%" : saving ? "Salvando…" : study?.published ? "Salvar alterações" : "Publicar estudo"}</button>
           </div>
         </div>
       </form>

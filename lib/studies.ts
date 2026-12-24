@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { Prisma } from "../generated/prisma/client";
 import { prisma, table } from "./prisma";
 import { sqlite } from "./sqlite";
 import { addLocalPublishedEpisode, addPublishedEpisode } from "./collections";
@@ -12,10 +13,27 @@ const localSelection = `
   FROM studies LEFT JOIN study_documents ON study_documents.study_id = studies.id
 `;
 
+const localSummarySelection = `
+  SELECT studies.id, studies.title, studies.category, studies.subcategory, studies.tags, studies.summary,
+    SUBSTR(studies.notes, 1, 220) AS notesPreview, (LENGTH(studies.notes) > 0) AS hasNotes,
+    studies.audio, studies.cover, studies.date, studies.published,
+    studies.pdfFile, studies.pdfName, studies.docxFile, studies.docxName,
+    studies.draftSeriesId, studies.draftEpisodeNumber,
+    study_documents.study_id IS NOT NULL AS hasDocument
+  FROM studies LEFT JOIN study_documents ON study_documents.study_id = studies.id
+`;
+
 type LocalStudy = Omit<StudyRow, "published"> & { published: number; hasDocument: number };
+type LocalSummaryStudy = Omit<LocalStudy, "notes"> & { notesPreview: string; hasNotes: number };
 type RemoteStudy = Omit<StudyRow, "date"> & { date: Date; document: { studyId: string } | null };
+type RemoteSummaryStudy = Omit<StudyRow, "date" | "notes"> & {
+  date: Date;
+  notesPreview: string;
+  hasNotes: boolean;
+  hasDocument: boolean;
+};
 type Files = Pick<StudyRow, "audio" | "cover" | "pdfFile" | "pdfName" | "docxFile" | "docxName">;
-export type StudyChange = Partial<Files> & { html?: string; published?: boolean; episode?: EpisodePlacement | null };
+export type StudyChange = Partial<Files> & { html?: string | null; published?: boolean; episode?: EpisodePlacement | null };
 type DraftFields = Pick<StudyRow, "draftSeriesId" | "draftEpisodeNumber">;
 
 function draftFields(episode: EpisodePlacement | null) {
@@ -34,10 +52,10 @@ function filesAfter(change: StudyChange, previous?: Files): Files {
   return {
     audio: change.audio === undefined ? previous?.audio ?? null : change.audio,
     cover: change.cover === undefined ? previous?.cover ?? null : change.cover,
-    pdfFile: change.pdfFile ?? previous?.pdfFile ?? null,
-    pdfName: change.pdfName ?? previous?.pdfName ?? null,
-    docxFile: change.docxFile ?? previous?.docxFile ?? null,
-    docxName: change.docxName ?? previous?.docxName ?? null,
+    pdfFile: change.pdfFile === undefined ? previous?.pdfFile ?? null : change.pdfFile,
+    pdfName: change.pdfName === undefined ? previous?.pdfName ?? null : change.pdfName,
+    docxFile: change.docxFile === undefined ? previous?.docxFile ?? null : change.docxFile,
+    docxName: change.docxName === undefined ? previous?.docxName ?? null : change.docxName,
   };
 }
 
@@ -61,16 +79,22 @@ function publishingState(previous: boolean, target?: boolean) {
   return target ?? previous;
 }
 
-function present(row: LocalStudy | RemoteStudy): Study {
-  const { id, title, category, subcategory, tags, summary, notes, audio, cover, date, pdfFile, pdfName, docxFile, docxName } = row;
+function present(row: LocalStudy | RemoteStudy | LocalSummaryStudy | RemoteSummaryStudy): Study {
+  const { id, title, category, subcategory, tags, summary, audio, cover, date, pdfFile, pdfName, docxFile, docxName } = row;
   const published = Boolean(row.published);
   const hasDocument = "document" in row ? row.document : row.hasDocument;
+  const isFull = "notes" in row;
+  const notes = isFull ? row.notes : "";
+  const notesPreview = isFull ? row.notes.slice(0, 220) : (row.notesPreview ?? "");
+  const hasNotes = isFull ? row.notes.length > 0 : Boolean(row.hasNotes);
+  const notesLoaded = isFull ? true : !hasNotes;
   const version = (reference: string) => reference.split("/").at(-1);
   const attachments: Study["attachments"] = {};
   if (pdfFile && pdfName) attachments.pdf = { name: pdfName, url: studyAssetUrl(id, "pdf", version(pdfFile)) };
   if (docxFile && docxName) attachments.docx = { name: docxName, url: studyAssetUrl(id, "docx", version(docxFile)) };
   return {
-    id, title, category, subcategory, tags: tags ? tags.split("\n") : [], summary, notes, published, attachments,
+    id, title, category, subcategory, tags: tags ? tags.split("\n") : [], summary,
+    notes, notesPreview, hasNotes, notesLoaded, published, attachments,
     draftEpisode: published ? undefined : draftPlacement(row) ?? undefined,
     cover: cover && isPrivateAsset(cover) ? studyAssetUrl(id, "cover", version(cover)) : cover,
     date: typeof date === "string" ? date : date.toISOString(),
@@ -81,12 +105,32 @@ function present(row: LocalStudy | RemoteStudy): Study {
 
 export async function listStudies(includeDrafts = false) {
   const rows = process.env.DATABASE_URL
-    ? await prisma().study.findMany({
-      where: includeDrafts ? undefined : { published: true },
-      orderBy: { date: "desc" }, include: { document: documentId },
-    })
-    : sqlite().prepare(localSelection + (includeDrafts ? "" : " WHERE studies.published = 1") + " ORDER BY date DESC").all() as LocalStudy[];
+    ? await prisma().$queryRaw<RemoteSummaryStudy[]>`
+      SELECT s."id", s."title", s."category", s."subcategory", s."tags", s."summary",
+        LEFT(s."notes", 220) AS "notesPreview", (LENGTH(s."notes") > 0) AS "hasNotes",
+        s."audio", s."cover", s."published", s."pdfFile", s."pdfName", s."docxFile", s."docxName",
+        s."draftSeriesId", s."draftEpisodeNumber", s."date",
+        (d."studyId" IS NOT NULL) AS "hasDocument"
+      FROM ${table("Study")} s
+      LEFT JOIN ${table("StudyDocument")} d ON d."studyId" = s."id"
+      ${includeDrafts ? Prisma.empty : Prisma.sql`WHERE s."published" = true`}
+      ORDER BY s."date" DESC
+    `
+    : sqlite().prepare(localSummarySelection + (includeDrafts ? "" : " WHERE studies.published = 1") + " ORDER BY date DESC").all() as LocalSummaryStudy[];
   return rows.map(present);
+}
+
+export async function getStudy(id: string, includeDrafts = false): Promise<Study | null> {
+  if (process.env.DATABASE_URL) {
+    const row = await prisma().study.findFirst({
+      where: { id, published: includeDrafts ? undefined : true },
+      include: { document: documentId },
+    });
+    return row ? present(row) : null;
+  }
+  const row = sqlite().prepare(localSelection + " WHERE studies.id = ? AND (studies.published = 1 OR ?)")
+    .get(id, Number(includeDrafts)) as LocalStudy | undefined;
+  return row ? present(row) : null;
 }
 
 export async function getDocument(id: string, includeDrafts = false) {
@@ -137,7 +181,8 @@ export async function isFileReferencedInStudies(reference: string): Promise<bool
 
 export async function createStudy(fields: StudyFields, change: StudyChange) {
   const id = randomUUID();
-  const { html, published = true } = change;
+  const html = change.html ?? undefined;
+  const { published = true } = change;
   const episode = change.episode ?? null;
   const draft = draftFields(published ? null : episode);
   const files = filesAfter(change);
@@ -187,8 +232,9 @@ export async function updateStudy(id: string, fields: StudyFields, change: Study
       const files = filesAfter(change, existing);
       const published = publishingState(existing.published, change.published);
       const episode = change.episode === undefined ? draftPlacement(existing) : change.episode;
-      const hasDocument = html || (!fields.notes && published && await tx.studyDocument.findUnique({ where: { studyId: id }, select: { studyId: true } }));
-      checkPublication(fields, files, published, Boolean(hasDocument));
+      const hasDocument = html === null ? false : Boolean(html || (!fields.notes && published && await tx.studyDocument.findUnique({ where: { studyId: id }, select: { studyId: true } })));
+      checkPublication(fields, files, published, hasDocument);
+      if (html === null) await tx.studyDocument.deleteMany({ where: { studyId: id } });
       const updated = await tx.study.update({
         where: { id },
         data: { ...fields, ...files, ...draftFields(published ? null : episode), published, date: published && !existing.published ? new Date() : undefined,
@@ -211,9 +257,10 @@ export async function updateStudy(id: string, fields: StudyFields, change: Study
     const files = filesAfter(change, existing);
     const published = publishingState(Boolean(existing.published), change.published);
     const episode = change.episode === undefined ? draftPlacement(existing) : change.episode;
-    checkPublication(fields, files, published, Boolean(html || existing.hasDocument));
+    const hasDocument = html === null ? false : Boolean(html || existing.hasDocument);
+    checkPublication(fields, files, published, hasDocument);
     const row = { ...existing, ...fields, ...files, ...draftFields(published ? null : episode),
-      published: Number(published), hasDocument: html ? 1 : existing.hasDocument,
+      published: Number(published), hasDocument: Number(hasDocument),
       date: published && !existing.published ? new Date().toISOString() : existing.date,
       subcategory: fields.subcategory ?? existing.subcategory, tags: fields.tags ?? existing.tags };
     db.prepare(`
@@ -221,7 +268,8 @@ export async function updateStudy(id: string, fields: StudyFields, change: Study
         published = ?, date = ?, pdfFile = ?, pdfName = ?, docxFile = ?, docxName = ?, draftSeriesId = ?, draftEpisodeNumber = ? WHERE id = ?
     `).run(row.title, row.category, row.subcategory, row.tags, row.summary, row.notes, row.audio, row.cover,
       row.published, row.date, row.pdfFile, row.pdfName, row.docxFile, row.docxName, row.draftSeriesId, row.draftEpisodeNumber, id);
-    if (html) db.prepare(`
+    if (html === null) db.prepare("DELETE FROM study_documents WHERE study_id = ?").run(id);
+    else if (html) db.prepare(`
       INSERT INTO study_documents (study_id, html) VALUES (?, ?)
       ON CONFLICT(study_id) DO UPDATE SET html = excluded.html
     `).run(id, html);

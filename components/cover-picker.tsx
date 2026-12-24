@@ -4,18 +4,31 @@ import Image from "next/image";
 import { Check, ImagePlus, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { coverImage, coverPreset, coverPresets } from "../lib/cover-options";
+import { compressCoverImage, formatFileSize } from "../lib/image-compression";
 
-export function CoverPicker({ current, disabled, canUpload, onChange }: {
+type CompressionInfo = {
+  originalSize: number;
+  compressedSize: number;
+  compressed: boolean;
+};
+
+export function CoverPicker({ current, disabled, canUpload, onChange, onFileChange, onCompressingChange }: {
   current?: string | null;
   disabled: boolean;
   canUpload: boolean;
-  onChange: () => void;
+  onChange?: () => void;
+  onFileChange?: (file: File | null) => void;
+  onCompressingChange?: (compressing: boolean) => void;
 }) {
   const preset = coverPreset(current);
   const fileInput = useRef<HTMLInputElement>(null);
+  const selectionIdRef = useRef(0);
   const [choice, setChoiceValue] = useState<string>(preset?.id ?? (current ? "keep" : "none"));
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<string>();
+  const [compressing, setCompressing] = useState(false);
+  const [compressionInfo, setCompressionInfo] = useState<CompressionInfo | null>(null);
+
   useEffect(() => {
     if (!file) return;
     const url = URL.createObjectURL(file);
@@ -28,12 +41,17 @@ export function CoverPicker({ current, disabled, canUpload, onChange }: {
   function setChoice(value: string) {
     if (choice === value) return;
     setChoiceValue(value);
-    onChange();
+    onChange?.();
   }
 
   function clearSelectedFile() {
+    selectionIdRef.current += 1;
     setFile(null);
     setPreview(undefined);
+    setCompressionInfo(null);
+    setCompressing(false);
+    onFileChange?.(null);
+    onCompressingChange?.(false);
     if (fileInput.current) fileInput.current.value = "";
   }
 
@@ -44,6 +62,46 @@ export function CoverPicker({ current, disabled, canUpload, onChange }: {
     } else if (choice === "keep" && currentImage) {
       clearSelectedFile();
       setChoice("none");
+    }
+  }
+
+  async function handleFileSelection(next: File | null) {
+    if (!next) {
+      clearSelectedFile();
+      if (choice === "custom") setChoice(preset?.id ?? (current ? "keep" : "none"));
+      return;
+    }
+
+    const selectionId = ++selectionIdRef.current;
+    setCompressing(true);
+    onCompressingChange?.(true);
+    try {
+      const result = await compressCoverImage(next);
+      if (selectionIdRef.current !== selectionId) return;
+
+      setFile(result.file);
+      setCompressionInfo({
+        originalSize: result.originalSize,
+        compressedSize: result.compressedSize,
+        compressed: result.compressed,
+      });
+      setChoice("custom");
+      onFileChange?.(result.file);
+
+      if (fileInput.current && typeof DataTransfer !== "undefined") {
+        try {
+          const transfer = new DataTransfer();
+          transfer.items.add(result.file);
+          fileInput.current.files = transfer.files;
+        } catch {
+          // Fallback ref in StudyEditor still supplies the compressed file
+        }
+      }
+    } finally {
+      if (selectionIdRef.current === selectionId) {
+        setCompressing(false);
+        onCompressingChange?.(false);
+      }
     }
   }
 
@@ -71,12 +129,9 @@ export function CoverPicker({ current, disabled, canUpload, onChange }: {
         <label htmlFor="cover-file"><ImagePlus size={16} aria-hidden />Enviar imagem <small>JPG, PNG, WebP ou AVIF · até 5 MB</small></label>
         <input ref={fileInput} id="cover-file" name="coverFile" type="file" accept=".jpg,.jpeg,.png,.webp,.avif"
           onChange={(event) => {
-            const next = event.target.files?.[0] ?? null;
-            setFile(next);
-            if (!next) setPreview(undefined);
-            if (next) setChoice("custom");
-            else if (choice === "custom") setChoice(preset?.id ?? (current ? "keep" : "none"));
+            void handleFileSelection(event.target.files?.[0] ?? null);
           }} />
+        {compressing && <p className="mt-2 text-xs text-muted" role="status">Otimizando imagem…</p>}
       </div>}
       {((choice === "custom" && file && preview) || (choice === "keep" && currentImage)) && (
         <div className="cover-preview-row">
@@ -87,6 +142,13 @@ export function CoverPicker({ current, disabled, canUpload, onChange }: {
             {choice === "custom" && file ? (
               <>
                 <span className="max-w-full truncate text-xs text-white" title={file.name}>{file.name}</span>
+                {compressionInfo && (
+                  <small className="text-xs text-muted">
+                    {compressionInfo.compressed && compressionInfo.compressedSize < compressionInfo.originalSize
+                      ? `${file.type === "image/webp" ? "WebP" : "JPEG"} otimizado · ${formatFileSize(compressionInfo.originalSize)} → ${formatFileSize(compressionInfo.compressedSize)}`
+                      : formatFileSize(compressionInfo.compressedSize)}
+                  </small>
+                )}
                 {currentImage && <small className="text-xs text-muted">Ao salvar, a imagem anterior será excluída automaticamente.</small>}
               </>
             ) : (

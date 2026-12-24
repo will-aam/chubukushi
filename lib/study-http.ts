@@ -50,8 +50,11 @@ export async function saveStudy(request: Request, id?: string) {
     }
     const intent = field("intent");
     const published = intent === "draft" ? false : intent === "publish" ? true : undefined;
+    const removeDocument = data.get("removeDocument") === "true";
     const document = data.get("document");
-    const html = document instanceof File && (document.name || document.size) ? await readStudyDocument(document) : undefined;
+    const html = document instanceof File && (document.name || document.size)
+      ? await readStudyDocument(document)
+      : removeDocument ? null : undefined;
     const change: StudyChange = { html, published };
     if (data.has("seriesId")) {
       const seriesId = field("seriesId");
@@ -65,7 +68,14 @@ export async function saveStudy(request: Request, id?: string) {
       const ref = field(kind + "Ref");
       const input = data.get(kind);
       const inputFile = input instanceof File && input.name ? input : null;
-      if (!ref && !inputFile) continue;
+      const removeFlag = data.get(kind === "pdf" ? "removePdf" : "removeDocx") === "true";
+      if (!ref && !inputFile) {
+        if (removeFlag) {
+          change[kind + "File" as "pdfFile" | "docxFile"] = null;
+          change[kind + "Name" as "pdfName" | "docxName"] = null;
+        }
+        continue;
+      }
       const name = ref ? field(kind + "Name") : inputFile!.name;
       if (attachmentKind(name) !== kind || name.length > 180) throw new InputError("Nome de documento inválido.");
       if (ref) change[kind + "File" as "pdfFile" | "docxFile"] = await verifyPrivateUpload(ref, kind);

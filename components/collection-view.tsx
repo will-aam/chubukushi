@@ -1,10 +1,11 @@
+import Link from "next/link";
 import { ArrowLeft, ArrowRight, Layers3, ListMusic, Pencil, Play, Plus } from "lucide-react";
 import type { ReactNode } from "react";
 import type { Study, StudyCollection } from "../lib/types";
 import { Cover, studyLink } from "./cover";
 
 export function collectionLink(collection: StudyCollection) {
-  return "#colecao/" + encodeURIComponent(collection.id);
+  return "/#colecao/" + encodeURIComponent(collection.id);
 }
 
 export function collectionStudies(collection: StudyCollection, studies: Study[]) {
@@ -61,7 +62,7 @@ export function CollectionView({ collection, studies, onEdit, onPlayFirst, playB
   const first = entries.find((study) => study.audio);
   return (
     <article className="detail">
-      <a href="#colecoes" className="button secondary detail-back"><ArrowLeft size={16} />Voltar às coleções</a>
+      <Link href="/#colecoes" className="button secondary detail-back"><ArrowLeft size={16} />Voltar às coleções</Link>
       {collection ? <>
         <header className="collection-detail">
           <span className="topic inline-flex items-center gap-2"><Layers3 size={15} aria-hidden />{collectionLabel(collection)}</span>
@@ -78,7 +79,7 @@ export function CollectionView({ collection, studies, onEdit, onPlayFirst, playB
             <span className="collection-position">{index + 1}</span>
             <div className="collection-cover"><Cover study={study} /></div>
             <div className="min-w-0 flex-1">
-              <a href={studyLink(study)} className="break-words font-extrabold hover:underline">{study.title}</a>
+              <Link href={studyLink(study)} className="break-words font-extrabold hover:underline">{study.title}</Link>
               <p className="text-xs text-muted">{study.category}{study.subcategory && " · " + study.subcategory}</p>
             </div>
             {playButton(study, collection)}

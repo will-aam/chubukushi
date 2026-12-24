@@ -6,6 +6,9 @@ export type Study = {
   tags: string[];
   summary: string;
   notes: string;
+  notesPreview?: string;
+  hasNotes?: boolean;
+  notesLoaded?: boolean;
   audio: string | null;
   date: string;
   cover: string | null;
@@ -19,7 +22,7 @@ export type EpisodePlacement = { seriesId: string; number: number | null };
 export type SavedStudy = Study & { updatedSeries?: StudyCollection };
 
 export type AttachmentKind = "pdf" | "docx";
-export type StudyRow = Omit<Study, "document" | "tags" | "attachments" | "draftEpisode"> & {
+export type StudyRow = Omit<Study, "document" | "tags" | "attachments" | "draftEpisode" | "notesPreview" | "hasNotes" | "notesLoaded"> & {
   tags: string;
   pdfFile: string | null;
   pdfName: string | null;

@@ -1,11 +1,21 @@
 import { removeStoredAudio } from "../../../../lib/stored-audio";
 import { removeCover } from "../../../../lib/stored-cover";
 import { removeAttachment } from "../../../../lib/private-files";
-import { deleteStudy } from "../../../../lib/studies";
+import { deleteStudy, getStudy } from "../../../../lib/studies";
 import { databaseError, saveStudy } from "../../../../lib/study-http";
-import { denyUnauthorizedMutation } from "../../../../lib/admin";
+import { denyUnauthorizedMutation, isAdmin } from "../../../../lib/admin";
 
 type Context = { params: Promise<{ id: string }> };
+
+export async function GET(_request: Request, context: Context) {
+  try {
+    const study = await getStudy((await context.params).id, await isAdmin());
+    if (!study) return Response.json({ message: "Estudo não encontrado." }, { status: 404 });
+    return Response.json(study, { headers: { "Cache-Control": "private, no-store" } });
+  } catch {
+    return databaseError();
+  }
+}
 
 export async function PUT(request: Request, context: Context) {
   const denied = await denyUnauthorizedMutation(request);

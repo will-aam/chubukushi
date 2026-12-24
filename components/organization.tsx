@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { FileText, FolderOpen, Pencil, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import type { FormEvent } from "react";
@@ -109,7 +110,7 @@ export function Organization({ taxonomy, drafts, editDraft, onTaxonomyChange }: 
         {drafts.length ? <ul className="grid gap-2">
           {drafts.map((study) => <li key={study.id} className="collection-order-row">
             <div className="min-w-0 flex-1">
-              <a href={studyLink(study)} className="break-words font-extrabold hover:underline">{study.title}</a>
+              <Link href={studyLink(study)} className="break-words font-extrabold hover:underline">{study.title}</Link>
               <p className="text-xs text-muted">{study.category || "Sem categoria"}</p>
             </div>
             <button type="button" className="button secondary" onClick={() => editDraft(study)} aria-label={"Continuar " + study.title}><Pencil size={15} />Continuar</button>
