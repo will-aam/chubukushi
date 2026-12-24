@@ -10,9 +10,9 @@ function databaseSchema(connectionString = process.env.DATABASE_URL) {
   return (connectionString && new URL(connectionString).searchParams.get("schema")) || defaultDatabaseSchema;
 }
 
-export function studyTable() {
+export function table(name: "Study" | "CuratedCollection") {
   const schema = databaseSchema().replaceAll('"', '""');
-  return Prisma.raw(`"${schema}"."Study"`);
+  return Prisma.raw(`"${schema}"."${name}"`);
 }
 
 export function prisma() {

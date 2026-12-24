@@ -13,7 +13,8 @@ async function migrate() {
   const local = new DatabaseSync(sqliteFile, { readOnly: true });
   const remote = prisma();
   try {
-    type OptionalStudyFields = "cover" | "subcategory" | "tags" | "pdfFile" | "pdfName" | "docxFile" | "docxName";
+    type OptionalStudyFields = "cover" | "subcategory" | "tags" | "pdfFile" | "pdfName" | "docxFile" | "docxName"
+      | "draftSeriesId" | "draftEpisodeNumber";
     const studies = local.prepare("SELECT * FROM studies").all() as
       (Omit<StudyRow, OptionalStudyFields | "published"> & Partial<Pick<StudyRow, OptionalStudyFields>> & { published?: number })[];
     const tableExists = local.prepare("SELECT name FROM sqlite_master WHERE name = ?");

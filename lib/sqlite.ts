@@ -44,9 +44,10 @@ export function sqlite() {
     if (!columns.has("subcategory")) db.exec("ALTER TABLE studies ADD COLUMN subcategory TEXT NOT NULL DEFAULT ''");
     if (!columns.has("tags")) db.exec("ALTER TABLE studies ADD COLUMN tags TEXT NOT NULL DEFAULT ''");
     if (!columns.has("published")) db.exec("ALTER TABLE studies ADD COLUMN published INTEGER NOT NULL DEFAULT 1");
-    for (const column of ["pdfFile", "pdfName", "docxFile", "docxName"]) {
+    for (const column of ["pdfFile", "pdfName", "docxFile", "docxName", "draftSeriesId"]) {
       if (!columns.has(column)) db.exec('ALTER TABLE studies ADD COLUMN "' + column + '" TEXT');
     }
+    if (!columns.has("draftEpisodeNumber")) db.exec('ALTER TABLE studies ADD COLUMN "draftEpisodeNumber" INTEGER');
     db.exec("COMMIT");
   } catch (error) {
     db.exec("ROLLBACK");

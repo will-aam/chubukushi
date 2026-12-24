@@ -7,7 +7,7 @@ import {
   ArrowLeft, ArrowUpRight, AudioLines, Disc3, FileText, FolderCog, Headphones,
   LibraryBig, ListMusic, Pause, Pencil, Play, Plus, Search, Trash2,
 } from "lucide-react";
-import type { Study, StudyCollection, TaxonomyEntry } from "../lib/types";
+import type { SavedStudy, Study, StudyCollection, TaxonomyEntry } from "../lib/types";
 import type { AudioMode } from "../lib/audio-formats";
 import { Cover, studyLink } from "./cover";
 import { DocumentReader } from "./document-reader";
@@ -159,9 +159,12 @@ export function Library({ initialStudies, initialCollections = [], initialTaxono
     notify("Coleção excluída.");
   }
 
-  function save(study: Study) {
+  function save({ updatedSeries, ...study }: SavedStudy) {
     const next = editing ? studies.map((item) => item.id === study.id ? study : item) : [study, ...studies];
     setStudies(next);
+    if (updatedSeries) setCollections((current) => current.some((item) => item.id === updatedSeries.id)
+      ? current.map((item) => item.id === updatedSeries.id ? updatedSeries : item)
+      : [updatedSeries, ...current]);
     if (study.document) setReaderRevision((revision) => revision + 1);
     if (!track || track.id === study.id && !study.audio) {
       setTrackId(next.find((item) => item.published && item.audio)?.id);
@@ -178,6 +181,7 @@ export function Library({ initialStudies, initialCollections = [], initialTaxono
       if (!result.ok) throw new Error("Não foi possível excluir o estudo.");
       const next = studies.filter((item) => item.id !== study.id);
       setStudies(next);
+      setCollections((current) => current.map((item) => ({ ...item, studyIds: item.studyIds.filter((id) => id !== study.id) })));
       if (track?.id === study.id) setTrackId(next.find((item) => item.published && item.audio)?.id);
       location.hash = "#" + returnPage;
       notify("Estudo excluído.");
@@ -367,6 +371,7 @@ export function Library({ initialStudies, initialCollections = [], initialTaxono
       <Player player={player} track={track} queueSize={audioStudies.length} onPlaying={setPlaying} onStep={step}
         queueTitle={queue?.title} onError={() => notify("Não foi possível reproduzir este áudio.")} />
       {canManage && editing !== undefined && <StudyEditor study={editing || undefined} topics={topics} taxonomy={taxonomy}
+        series={collections.filter((item) => item.kind === "series")}
         uploadMode={uploadMode} privateUploads={privateUploads} onClose={() => setEditing(undefined)} onSave={save} />}
       {canManage && collectionEditing !== undefined && <CollectionEditor collection={collectionEditing || undefined}
         studies={publishedStudies} onClose={() => setCollectionEditing(undefined)} onSave={saveCollection} onDelete={removeCollection} />}

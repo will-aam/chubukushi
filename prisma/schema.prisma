@@ -22,6 +22,8 @@ model Study {
   pdfName   String?
   docxFile  String?
   docxName  String?
+  draftSeriesId String?
+  draftEpisodeNumber Int?
   date      DateTime       @default(now())
   document  StudyDocument?
   collections CollectionEntry[]

@@ -45,6 +45,13 @@ export async function saveStudy(request: Request, id?: string) {
     const document = data.get("document");
     const html = document instanceof File && (document.name || document.size) ? await readStudyDocument(document) : undefined;
     const change: StudyChange = { html, published };
+    if (data.has("seriesId")) {
+      const seriesId = field("seriesId");
+      const episodeNumber = field("episodeNumber");
+      if (seriesId && !/^[a-f\d-]{36}$/.test(seriesId)) throw new InputError("Selecione uma série válida.");
+      if (seriesId && episodeNumber && !/^(?:[1-9]\d?|100)$/.test(episodeNumber)) throw new InputError("Selecione um número de episódio válido.");
+      change.episode = seriesId ? { seriesId, number: episodeNumber ? Number(episodeNumber) : null } : null;
+    }
 
     for (const kind of ["pdf", "docx"] as const) {
       const ref = field(kind + "Ref");

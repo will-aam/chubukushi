@@ -12,15 +12,21 @@ export type Study = {
   published: boolean;
   attachments: Partial<Record<AttachmentKind, { name: string; url: string }>>;
   document?: string | null;
+  draftEpisode?: EpisodePlacement;
 };
 
+export type EpisodePlacement = { seriesId: string; number: number | null };
+export type SavedStudy = Study & { updatedSeries?: StudyCollection };
+
 export type AttachmentKind = "pdf" | "docx";
-export type StudyRow = Omit<Study, "document" | "tags" | "attachments"> & {
+export type StudyRow = Omit<Study, "document" | "tags" | "attachments" | "draftEpisode"> & {
   tags: string;
   pdfFile: string | null;
   pdfName: string | null;
   docxFile: string | null;
   docxName: string | null;
+  draftSeriesId: string | null;
+  draftEpisodeNumber: number | null;
 };
 export type StudyFields = Pick<StudyRow, "title" | "category" | "summary" | "notes">
   & Partial<Pick<StudyRow, "subcategory" | "tags">>;

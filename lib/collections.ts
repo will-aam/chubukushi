@@ -1,12 +1,48 @@
 import { randomUUID } from "node:crypto";
 import { Prisma } from "../generated/prisma/client";
-import { prisma } from "./prisma";
+import { prisma, table } from "./prisma";
 import { sqlite } from "./sqlite";
 import { InputError } from "./study-input";
-import type { StudyCollection } from "./types";
+import type { EpisodePlacement, StudyCollection } from "./types";
 
 type CollectionRow = Omit<StudyCollection, "studyIds">;
 type CollectionFields = Omit<StudyCollection, "id">;
+
+function placeEpisode(series: CollectionRow, studyIds: string[], studyId: string, number: number | null): StudyCollection {
+  const next = studyIds.length + 1;
+  if (next > 100) throw new InputError("A série atingiu o limite de 100 episódios.");
+  if (number !== null && number > next) throw new InputError(`Escolha um número de episódio entre 1 e ${next}, ou use a próxima posição.`);
+  studyIds.splice((number ?? next) - 1, 0, studyId);
+  return { ...series, studyIds };
+}
+
+const seriesUnavailable = "A série escolhida não está mais disponível. Selecione outra série ou escolha ‘Sem série’.";
+
+export async function addPublishedEpisode(tx: Prisma.TransactionClient, studyId: string, placement: EpisodePlacement) {
+  const [series] = await tx.$queryRaw<CollectionRow[]>`
+    SELECT "id", "title", "description", "kind" FROM ${table("CuratedCollection")}
+    WHERE "id" = ${placement.seriesId} AND "kind" = 'series' FOR UPDATE
+  `;
+  if (!series) throw new InputError(seriesUnavailable);
+  const entries = await tx.collectionEntry.findMany({ where: { collectionId: series.id }, orderBy: { position: "asc" }, select: { studyId: true } });
+  const updated = placeEpisode(series, entries.map((entry) => entry.studyId), studyId, placement.number);
+  await tx.collectionEntry.deleteMany({ where: { collectionId: series.id } });
+  await tx.collectionEntry.createMany({ data: updated.studyIds.map((id, position) => ({ collectionId: series.id, studyId: id, position })) });
+  return updated;
+}
+
+export function addLocalPublishedEpisode(db: ReturnType<typeof sqlite>, studyId: string, placement: EpisodePlacement) {
+  const series = db.prepare("SELECT id, title, description, kind FROM curated_collections WHERE id = ? AND kind = 'series'")
+    .get(placement.seriesId) as CollectionRow | undefined;
+  if (!series) throw new InputError(seriesUnavailable);
+  const entries = db.prepare("SELECT study_id FROM collection_entries WHERE collection_id = ? ORDER BY position")
+    .all(series.id) as { study_id: string }[];
+  const updated = placeEpisode(series, entries.map((entry) => entry.study_id), studyId, placement.number);
+  db.prepare("DELETE FROM collection_entries WHERE collection_id = ?").run(series.id);
+  const insert = db.prepare("INSERT INTO collection_entries (collection_id, study_id, position) VALUES (?, ?, ?)");
+  updated.studyIds.forEach((id, position) => insert.run(series.id, id, position));
+  return updated;
+}
 
 export async function listCollections(): Promise<StudyCollection[]> {
   if (process.env.DATABASE_URL) {

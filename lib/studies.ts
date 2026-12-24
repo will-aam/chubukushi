@@ -1,10 +1,11 @@
 import { randomUUID } from "node:crypto";
-import { prisma, studyTable } from "./prisma";
+import { prisma, table } from "./prisma";
 import { sqlite } from "./sqlite";
+import { addLocalPublishedEpisode, addPublishedEpisode } from "./collections";
 import { audioBlobPath } from "./audio-formats";
 import { privateBlobPath, studyAssetUrl } from "./attachment-formats";
 import { InputError, notesRequired } from "./study-input";
-import type { Study, StudyFields, StudyRow } from "./types";
+import type { EpisodePlacement, Study, StudyFields, StudyRow } from "./types";
 
 const localSelection = `
   SELECT studies.*, study_documents.study_id IS NOT NULL AS hasDocument
@@ -14,7 +15,16 @@ const localSelection = `
 type LocalStudy = Omit<StudyRow, "published"> & { published: number; hasDocument: number };
 type RemoteStudy = Omit<StudyRow, "date"> & { date: Date; document: { studyId: string } | null };
 type Files = Pick<StudyRow, "audio" | "cover" | "pdfFile" | "pdfName" | "docxFile" | "docxName">;
-export type StudyChange = Partial<Files> & { html?: string; published?: boolean };
+export type StudyChange = Partial<Files> & { html?: string; published?: boolean; episode?: EpisodePlacement | null };
+type DraftFields = Pick<StudyRow, "draftSeriesId" | "draftEpisodeNumber">;
+
+function draftFields(episode: EpisodePlacement | null) {
+  return { draftSeriesId: episode?.seriesId ?? null, draftEpisodeNumber: episode?.number ?? null };
+}
+
+function draftPlacement(row: DraftFields): EpisodePlacement | null {
+  return row.draftSeriesId ? { seriesId: row.draftSeriesId, number: row.draftEpisodeNumber } : null;
+}
 
 const documentId = { select: { studyId: true } } as const;
 const fileFields = { audio: true, cover: true, pdfFile: true, pdfName: true, docxFile: true, docxName: true } as const;
@@ -63,6 +73,7 @@ function present(row: LocalStudy | RemoteStudy): Study {
   if (docxFile && docxName) attachments.docx = { name: docxName, url: studyAssetUrl(id, "docx", version(docxFile)) };
   return {
     id, title, category, subcategory, tags: tags ? tags.split("\n") : [], summary, notes, published, attachments,
+    draftEpisode: published ? undefined : draftPlacement(row) ?? undefined,
     cover: cover && privateBlobPath(cover) ? studyAssetUrl(id, "cover", version(cover)) : cover,
     date: typeof date === "string" ? date : date.toISOString(),
     audio: audio ? (privateBlobPath(audio) ? studyAssetUrl(id, "audio", version(audio))
@@ -109,55 +120,65 @@ export async function canReadLocalFile(kind: "audio" | "cover", file: string) {
 export async function createStudy(fields: StudyFields, change: StudyChange) {
   const id = randomUUID();
   const { html, published = true } = change;
+  const episode = change.episode ?? null;
+  const draft = draftFields(published ? null : episode);
   const files = filesAfter(change);
   checkPublication(fields, files, published, Boolean(html));
   if (process.env.DATABASE_URL) {
-    return present(await prisma().study.create({
-      data: { id, ...fields, ...files, published, document: html ? { create: { html } } : undefined },
-      include: { document: documentId },
-    }));
+    return prisma().$transaction(async (tx) => {
+      const row = await tx.study.create({
+        data: { id, ...fields, ...files, ...draft, published, document: html ? { create: { html } } : undefined },
+        include: { document: documentId },
+      });
+      const updatedSeries = published && episode ? await addPublishedEpisode(tx, id, episode) : undefined;
+      return { ...present(row), updatedSeries };
+    });
   }
 
-  const row = { ...fields, ...files, id, published: Number(published), date: new Date().toISOString(),
+  const row = { ...fields, ...files, ...draft, id, published: Number(published), date: new Date().toISOString(),
     subcategory: fields.subcategory ?? "", tags: fields.tags ?? "", hasDocument: Number(Boolean(html)) };
   const db = sqlite();
   db.exec("BEGIN IMMEDIATE");
   try {
     db.prepare(`
-      INSERT INTO studies (id, title, category, subcategory, tags, summary, notes, audio, date, cover, published, pdfFile, pdfName, docxFile, docxName)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO studies (id, title, category, subcategory, tags, summary, notes, audio, date, cover,
+        published, pdfFile, pdfName, docxFile, docxName, draftSeriesId, draftEpisodeNumber)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(id, row.title, row.category, row.subcategory, row.tags, row.summary, row.notes, row.audio, row.date, row.cover,
-      row.published, row.pdfFile, row.pdfName, row.docxFile, row.docxName);
+      row.published, row.pdfFile, row.pdfName, row.docxFile, row.docxName, row.draftSeriesId, row.draftEpisodeNumber);
     if (html) db.prepare("INSERT INTO study_documents (study_id, html) VALUES (?, ?)").run(id, html);
+    const updatedSeries = published && episode ? addLocalPublishedEpisode(db, id, episode) : undefined;
     db.exec("COMMIT");
+    return { ...present(row), updatedSeries };
   } catch (error) {
     db.exec("ROLLBACK");
     throw error;
   }
-  return present(row);
 }
 
 export async function updateStudy(id: string, fields: StudyFields, change: StudyChange) {
   const { html } = change;
   if (process.env.DATABASE_URL) {
     return prisma().$transaction(async (tx) => {
-      const rows = await tx.$queryRaw<Array<Files & { published: boolean }>>`
-        SELECT "audio", "cover", "published", "pdfFile", "pdfName", "docxFile", "docxName"
-        FROM ${studyTable()} WHERE "id" = ${id} FOR UPDATE
+      const rows = await tx.$queryRaw<Array<Files & DraftFields & { published: boolean }>>`
+        SELECT "audio", "cover", "published", "pdfFile", "pdfName", "docxFile", "docxName", "draftSeriesId", "draftEpisodeNumber"
+        FROM ${table("Study")} WHERE "id" = ${id} FOR UPDATE
       `;
       const existing = rows[0];
       if (!existing) return null;
       const files = filesAfter(change, existing);
       const published = publishingState(existing.published, change.published);
+      const episode = change.episode === undefined ? draftPlacement(existing) : change.episode;
       const hasDocument = html || (!fields.notes && published && await tx.studyDocument.findUnique({ where: { studyId: id }, select: { studyId: true } }));
       checkPublication(fields, files, published, Boolean(hasDocument));
       const updated = await tx.study.update({
         where: { id },
-        data: { ...fields, ...files, published, date: published && !existing.published ? new Date() : undefined,
+        data: { ...fields, ...files, ...draftFields(published ? null : episode), published, date: published && !existing.published ? new Date() : undefined,
           document: html ? { upsert: { create: { html }, update: { html } } } : undefined },
         include: { document: documentId },
       });
-      return { study: present(updated), obsolete: obsoleteFiles(existing, files) };
+      const updatedSeries = published && !existing.published && episode ? await addPublishedEpisode(tx, id, episode) : undefined;
+      return { study: { ...present(updated), updatedSeries }, obsolete: obsoleteFiles(existing, files) };
     });
   }
 
@@ -171,21 +192,24 @@ export async function updateStudy(id: string, fields: StudyFields, change: Study
     }
     const files = filesAfter(change, existing);
     const published = publishingState(Boolean(existing.published), change.published);
+    const episode = change.episode === undefined ? draftPlacement(existing) : change.episode;
     checkPublication(fields, files, published, Boolean(html || existing.hasDocument));
-    const row = { ...existing, ...fields, ...files, published: Number(published), hasDocument: html ? 1 : existing.hasDocument,
+    const row = { ...existing, ...fields, ...files, ...draftFields(published ? null : episode),
+      published: Number(published), hasDocument: html ? 1 : existing.hasDocument,
       date: published && !existing.published ? new Date().toISOString() : existing.date,
       subcategory: fields.subcategory ?? existing.subcategory, tags: fields.tags ?? existing.tags };
     db.prepare(`
       UPDATE studies SET title = ?, category = ?, subcategory = ?, tags = ?, summary = ?, notes = ?, audio = ?, cover = ?,
-        published = ?, date = ?, pdfFile = ?, pdfName = ?, docxFile = ?, docxName = ? WHERE id = ?
+        published = ?, date = ?, pdfFile = ?, pdfName = ?, docxFile = ?, docxName = ?, draftSeriesId = ?, draftEpisodeNumber = ? WHERE id = ?
     `).run(row.title, row.category, row.subcategory, row.tags, row.summary, row.notes, row.audio, row.cover,
-      row.published, row.date, row.pdfFile, row.pdfName, row.docxFile, row.docxName, id);
+      row.published, row.date, row.pdfFile, row.pdfName, row.docxFile, row.docxName, row.draftSeriesId, row.draftEpisodeNumber, id);
     if (html) db.prepare(`
       INSERT INTO study_documents (study_id, html) VALUES (?, ?)
       ON CONFLICT(study_id) DO UPDATE SET html = excluded.html
     `).run(id, html);
+    const updatedSeries = published && !existing.published && episode ? addLocalPublishedEpisode(db, id, episode) : undefined;
     db.exec("COMMIT");
-    return { study: present(row), obsolete: obsoleteFiles(existing, files) };
+    return { study: { ...present(row), updatedSeries }, obsolete: obsoleteFiles(existing, files) };
   } catch (error) {
     db.exec("ROLLBACK");
     throw error;
@@ -195,7 +219,7 @@ export async function updateStudy(id: string, fields: StudyFields, change: Study
 export async function deleteStudy(id: string) {
   if (process.env.DATABASE_URL) {
     const rows = await prisma().$queryRaw<Files[]>`
-      DELETE FROM ${studyTable()} WHERE "id" = ${id} RETURNING "audio", "cover", "pdfFile", "pdfName", "docxFile", "docxName"
+      DELETE FROM ${table("Study")} WHERE "id" = ${id} RETURNING "audio", "cover", "pdfFile", "pdfName", "docxFile", "docxName"
     `;
     return rows[0] ?? null;
   }

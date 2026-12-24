@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { FileCode, FileText, Headphones, Image as ImageIcon, Upload, X } from "lucide-react";
 import { upload } from "@vercel/blob/client";
 import type { FormEvent, KeyboardEvent } from "react";
-import type { Study, TaxonomyEntry } from "../lib/types";
+import type { SavedStudy, Study, StudyCollection, TaxonomyEntry } from "../lib/types";
 import { audioLimit, cloudAudioExtension, cloudAudioFormats } from "../lib/audio-formats";
 import type { AudioMode } from "../lib/audio-formats";
 import { notesRequired, readStudyDocument } from "../lib/study-input";
@@ -21,14 +21,15 @@ const editorTabs = [
 
 type EditorTab = typeof editorTabs[number]["id"];
 
-export function StudyEditor({ study, topics, taxonomy, uploadMode, privateUploads, onClose, onSave }: {
+export function StudyEditor({ study, topics, taxonomy, series, uploadMode, privateUploads, onClose, onSave }: {
   study?: Study;
   topics: string[];
   taxonomy: TaxonomyEntry[];
+  series: StudyCollection[];
   uploadMode: AudioMode;
   privateUploads: boolean;
   onClose: () => void;
-  onSave: (study: Study) => void;
+  onSave: (study: SavedStudy) => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const title = useRef<HTMLInputElement>(null);
@@ -38,6 +39,10 @@ export function StudyEditor({ study, topics, taxonomy, uploadMode, privateUpload
   const [error, setError] = useState("");
   const [progress, setProgress] = useState<number>();
   const [category, setCategory] = useState(study?.category ?? "");
+  const [seriesId, setSeriesId] = useState(study?.draftEpisode?.seriesId ?? "");
+  const [episodeNumber, setEpisodeNumber] = useState(study?.draftEpisode?.number?.toString() ?? "");
+  const selectedSeries = series.find((item) => item.id === seriesId);
+  const nextEpisode = (selectedSeries?.studyIds.length ?? 0) + 1;
   const uploaded = useRef(new Map<File, string>());
 
   useEffect(() => {
@@ -225,6 +230,32 @@ export function StudyEditor({ study, topics, taxonomy, uploadMode, privateUpload
                 .map((item) => <option key={item.subcategory} value={item.subcategory} />)}</datalist>
               <label>Tags <small>separadas por vírgula</small><input name="tags" defaultValue={study?.tags.join(", ")} maxLength={512} placeholder="Ex. Brizola, CIEPs" /></label>
             </div>
+            {!study?.published && (series.length > 0 || seriesId) && <div className="grid gap-x-3 sm:grid-cols-2">
+              <label>Série <small>opcional</small>
+                <select name="seriesId" value={seriesId} onChange={(event) => {
+                  setSeriesId(event.target.value);
+                  setEpisodeNumber("");
+                }}>
+                  <option value="">Sem série</option>
+                  {seriesId && !selectedSeries && <option value={seriesId}>Série indisponível</option>}
+                  {series.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}
+                </select>
+              </label>
+              {selectedSeries && <label>Número do episódio
+                <select name="episodeNumber" value={episodeNumber} onChange={(event) => setEpisodeNumber(event.target.value)}>
+                  <option value="">Próximo episódio ({nextEpisode})</option>
+                  {Number(episodeNumber) > nextEpisode && <option value={episodeNumber}>Episódio {episodeNumber} · posição indisponível</option>}
+                  {Array.from({ length: Math.min(nextEpisode, 100) }, (_, index) => index + 1).map((number) => (
+                    <option key={number} value={number}>Episódio {number}</option>
+                  ))}
+                </select>
+              </label>}
+              {selectedSeries && <p className="mb-3 text-xs text-muted sm:col-span-2">
+                {Number(episodeNumber) > 0 && Number(episodeNumber) < nextEpisode
+                  ? "Ao publicar, os episódios a partir desta posição avançam uma posição."
+                  : "O estudo entra na série quando for publicado."}
+              </p>}
+            </div>}
             <label>Resumo <small>opcional</small><input name="summary" defaultValue={study?.summary} maxLength={260} placeholder="Uma frase sobre o estudo" /></label>
             <label>Anotações<textarea name="notes" defaultValue={study?.notes} maxLength={30000} rows={4} placeholder="Escreva aqui o que você aprendeu…" /></label>
             <div className="upload-area">
