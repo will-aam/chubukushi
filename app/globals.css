@@ -156,11 +156,17 @@ button:disabled { cursor: default; opacity: .45; }
 .editor[open] { animation: editor-slide-in 220ms cubic-bezier(.2,.75,.25,1) both; }
 .editor::backdrop { background: #0009; backdrop-filter: blur(3px); }
 @keyframes editor-slide-in { from { transform: translateX(100%); } to { transform: translateX(0); } }
-.editor-form { height: 100%; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
-.editor-header, .editor-body, .editor-footer { padding-inline: var(--editor-gutter); }
+.editor-form { height: 100%; display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; }
+.editor-header, .editor-navigation, .editor-body, .editor-footer { padding-inline: var(--editor-gutter); }
 .editor-header { display: flex; justify-content: space-between; gap: 14px; padding-top: calc(24px + env(safe-area-inset-top)); padding-bottom: 18px; border-bottom: 1px solid var(--line); }
 .editor-header h2 { margin-bottom: 4px; font-size: clamp(24px, 4vw, 32px); font-weight: 800; letter-spacing: -.04em; line-height: 1.15; }
 .editor-header .icon-button { width: 42px; height: 42px; }
+.editor-navigation { padding-top: 12px; }
+.editor-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding: 4px; border: 1px solid var(--line); border-radius: 13px; background: #0b0b0b; }
+.editor-tabs button { display: flex; align-items: center; justify-content: center; gap: 7px; min-height: 44px; padding: 0 4px; border: 1px solid transparent; border-radius: 9px; color: var(--color-muted); font-size: 13px; font-weight: 750; }
+.editor-tabs button:hover { background: #1d1d1d; color: white; }
+.editor-tabs button[aria-selected="true"] { border-color: #ffffff26; background: #282828; color: white; box-shadow: var(--edge-glass); }
+.editor-tabs button[aria-selected="true"] svg { color: #ff7b84; }
 .editor-body { overflow-y: auto; overscroll-behavior: contain; padding-top: 22px; padding-bottom: 24px; }
 .editor-footer { padding-top: 14px; padding-bottom: calc(14px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
 .editor-actions { display: flex; justify-content: flex-end; gap: 8px; }
@@ -191,6 +197,7 @@ button:disabled { cursor: default; opacity: .45; }
   .editor { --editor-gutter: 16px; border-left: 0; }
   .editor-header { padding-top: calc(15px + env(safe-area-inset-top)); padding-bottom: 12px; }
   .editor-body { padding-block: 16px; }
+  .editor-tabs button { gap: 5px; font-size: 12px; }
   .editor input:not([type=file],[type=checkbox]), .editor textarea { font-size: 16px; }
 }
 
