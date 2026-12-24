@@ -6,12 +6,16 @@ import { coverPreset } from "./cover-options";
 import { removeCover, storeCover, verifyCoverBlob } from "./stored-cover";
 import { attachmentKind } from "./attachment-formats";
 import { isPrivateUploadReference, removeAttachment, storeAttachment, verifyPrivateUpload } from "./private-files";
+import { isCloudUploadReference, removeUnreferencedCloudUpload } from "./cloud-cleanup";
 
 export async function saveStudy(request: Request, id?: string) {
   let localAudio: string | null = null;
   let localCover: string | null = null;
   const localDocuments: string[] = [];
+  let saved = false;
+  let candidateCloudRefs: string[] = [];
   const cleanLocal = () => Promise.all([removeAudio(localAudio), removeCover(localCover), ...localDocuments.map(removeAttachment)]);
+  const cleanCloudUploads = () => Promise.allSettled(candidateCloudRefs.map((ref) => removeUnreferencedCloudUpload(ref)));
   try {
     const data = await request.formData().catch(() => {
       throw new InputError("Não foi possível ler o formulário.");
@@ -20,6 +24,10 @@ export async function saveStudy(request: Request, id?: string) {
       const value = data.get(name);
       return typeof value === "string" ? value.trim() : "";
     }
+    candidateCloudRefs = [...new Set(
+      [field("pdfRef"), field("docxRef"), field("uploadedCover"), field("uploadedAudio")]
+        .filter((ref) => isCloudUploadReference(ref))
+    )];
     const subcategory = field("subcategory");
     const seen = new Set<string>();
     const tags = field("tags").split(/[,\n]/).map((tag) => tag.trim()).filter((tag) => {
@@ -101,12 +109,17 @@ export async function saveStudy(request: Request, id?: string) {
     change.cover = cover;
     change.audio = audio ?? (data.get("removeAudio") === "true" ? null : undefined);
 
-    if (!id) return Response.json(await createStudy(fields, change), { status: 201 });
+    if (!id) {
+      const created = await createStudy(fields, change);
+      saved = true;
+      return Response.json(created, { status: 201 });
+    }
     const result = await updateStudy(id, fields, change);
     if (!result) {
-      await cleanLocal();
-      return Response.json({ message: "Estudo não encontrado." }, { status: 404 });
+      await Promise.all([cleanLocal(), cleanCloudUploads()]);
+      return Response.json({ message: "Estudo não encontrado.", cleanedUploads: candidateCloudRefs.length > 0 }, { status: 404 });
     }
+    saved = true;
     await Promise.all([
       removeStoredAudio(result.obsolete.audio), removeCover(result.obsolete.cover),
       removeAttachment(result.obsolete.pdfFile), removeAttachment(result.obsolete.docxFile),
@@ -114,7 +127,10 @@ export async function saveStudy(request: Request, id?: string) {
     return Response.json(result.study);
   } catch (error) {
     await cleanLocal();
-    if (error instanceof InputError) return Response.json({ message: error.message }, { status: 400 });
+    if (error instanceof InputError) {
+      if (!saved) await cleanCloudUploads();
+      return Response.json({ message: error.message, cleanedUploads: !saved && candidateCloudRefs.length > 0 }, { status: 400 });
+    }
     console.error("Falha ao salvar estudo.", {
       type: error instanceof Error ? error.name : typeof error,
       code: error instanceof Error && "code" in error ? error.code : undefined,

@@ -4,6 +4,7 @@ import { audioLimit, cloudAudioExtension, cloudAudioFormats, isAudioBlobPath } f
 import { audioMode } from "../../../../lib/stored-audio";
 import { coverExtension, coverFormats, coverLimit, isCoverBlobPath } from "../../../../lib/cover-options";
 import { privateUploadRules } from "../../../../lib/private-files";
+import { isCloudUploadReference, removeUnreferencedCloudUpload } from "../../../../lib/cloud-cleanup";
 import { signR2UploadUrl } from "../../../../lib/r2";
 import { toR2Reference } from "../../../../lib/r2-ref";
 
@@ -59,5 +60,24 @@ export async function POST(request: Request) {
     }));
   } catch {
     return Response.json({ error: "Não foi possível autorizar o envio." }, { status: 400 });
+  }
+}
+
+export async function DELETE(request: Request) {
+  const denied = await denyUnauthorizedMutation(request);
+  if (denied) return denied;
+  try {
+    const body = await request.json() as { references?: unknown };
+    if (!Array.isArray(body?.references)) {
+      return Response.json({ error: "Solicitação de limpeza inválida." }, { status: 400 });
+    }
+    const refs = [...new Set(
+      body.references
+        .filter((item): item is string => typeof item === "string" && isCloudUploadReference(item))
+    )].slice(0, 10);
+    await Promise.allSettled(refs.map((ref) => removeUnreferencedCloudUpload(ref)));
+    return new Response(null, { status: 204 });
+  } catch {
+    return Response.json({ error: "Não foi possível limpar os arquivos." }, { status: 400 });
   }
 }

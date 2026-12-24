@@ -22,17 +22,28 @@ function buildServiceWorkerScript(buildId: string): string {
   ];
 
   return `const VERSION = ${JSON.stringify(buildId)};
-const ASSET_CACHE = "chubukushi-assets-v2-" + VERSION;
+const ASSET_CACHE = "chubukushi-assets-v3-" + VERSION;
 const ACTIVE_CACHES = new Set([ASSET_CACHE]);
 const PRECACHE_URLS = ${JSON.stringify(precacheUrls)};
 const STATIC_PUBLIC_FILES = new Set(${JSON.stringify([...STATIC_PUBLIC_FILES])});
+
+function isCacheableResponse(response) {
+  if (!response || !response.ok || response.type !== "basic") return false;
+  const cacheControl = response.headers.get("cache-control") || "";
+  return !/\\b(?:no-store|private)\\b/i.test(cacheControl);
+}
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
     (async () => {
       const cache = await caches.open(ASSET_CACHE);
       await Promise.allSettled(
-        PRECACHE_URLS.map((url) => cache.add(new Request(url, { cache: "reload" })))
+        PRECACHE_URLS.map(async (url) => {
+          const response = await fetch(new Request(url, { cache: "reload" }));
+          if (isCacheableResponse(response)) {
+            await cache.put(url, response);
+          }
+        })
       );
       await self.skipWaiting();
     })()
@@ -51,6 +62,14 @@ self.addEventListener("activate", (event) => {
   );
 });
 
+self.addEventListener("message", (event) => {
+  if (event.data?.type === "CLEAR_CACHES") {
+    event.waitUntil(
+      caches.keys().then((keys) => Promise.all(keys.map((key) => caches.delete(key))))
+    );
+  }
+});
+
 function shouldBypass(request, url) {
   if (request.method !== "GET") return true;
   if (request.headers.has("range")) return true;
@@ -60,7 +79,6 @@ function shouldBypass(request, url) {
   if (url.pathname.startsWith("/admin")) return true;
   if (url.pathname.startsWith("/arquivos/")) return true;
   if (url.pathname.startsWith("/audio/")) return true;
-  if (url.pathname.startsWith("/arquivos/")) return true;
   if (url.pathname.startsWith("/capas/")) return true;
   if (url.pathname.startsWith("/documentos/")) return true;
   if (url.pathname.startsWith("/media/")) return true;
@@ -88,7 +106,7 @@ self.addEventListener("fetch", (event) => {
         const cached = await cache.match(request);
         if (cached) return cached;
         const response = await fetch(request);
-        if (response.ok && response.type === "basic") {
+        if (isCacheableResponse(response)) {
           cache.put(request, response.clone());
         }
         return response;
@@ -104,7 +122,7 @@ self.addEventListener("fetch", (event) => {
         const cached = await cache.match(request);
         const networkPromise = fetch(request)
           .then((response) => {
-            if (response.ok && response.type === "basic") {
+            if (isCacheableResponse(response)) {
               cache.put(request, response.clone());
             }
             return response;

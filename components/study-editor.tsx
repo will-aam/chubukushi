@@ -11,6 +11,7 @@ import { notesRequired, readStudyDocument } from "../lib/study-input";
 import { coverExtension, coverFormats, coverLimit } from "../lib/cover-options";
 import { CoverPicker } from "./cover-picker";
 import { attachmentFormats, attachmentKind, attachmentLimit } from "../lib/attachment-formats";
+import { matchesFileSignature, SIGNATURE_BYTES } from "../lib/file-signatures";
 
 const editorTabs = [
   { id: "content", label: "Conteúdo", icon: FileText },
@@ -44,14 +45,44 @@ export function StudyEditor({ study, topics, taxonomy, series, uploadMode, priva
   const selectedSeries = series.find((item) => item.id === seriesId);
   const nextEpisode = (selectedSeries?.studyIds.length ?? 0) + 1;
   const uploaded = useRef(new Map<File, string>());
+  const savedRef = useRef(false);
+
+  function cleanupCloudRefs(references: string[]) {
+    const unique = [...new Set(references.filter(Boolean))];
+    if (!unique.length) return;
+    fetch("/api/audio/upload", {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ references: unique }),
+      keepalive: true,
+    }).catch(() => {});
+  }
 
   useEffect(() => {
     dialog.current?.showModal();
     if (window.matchMedia("(pointer: fine)").matches) title.current?.focus();
+    const onPageHide = () => {
+      if (!savedRef.current && uploaded.current.size > 0) {
+        cleanupCloudRefs([...uploaded.current.values()]);
+        uploaded.current.clear();
+      }
+    };
+    window.addEventListener("pagehide", onPageHide);
+    return () => {
+      window.removeEventListener("pagehide", onPageHide);
+      if (!savedRef.current && uploaded.current.size > 0) {
+        cleanupCloudRefs([...uploaded.current.values()]);
+        uploaded.current.clear();
+      }
+    };
   }, []);
 
   function dismiss() {
     if (saving) return;
+    if (!savedRef.current && uploaded.current.size > 0) {
+      cleanupCloudRefs([...uploaded.current.values()]);
+      uploaded.current.clear();
+    }
     dialog.current?.close();
     onClose();
   }
@@ -94,6 +125,58 @@ export function StudyEditor({ study, topics, taxonomy, series, uploadMode, priva
       if (input instanceof HTMLInputElement && (!input.value.trim() || !input.validity.valid)) {
         showFieldError("content", message, input);
         return;
+      }
+    }
+    const textField = (name: string) => {
+      const value = data.get(name);
+      return typeof value === "string" ? value.trim() : "";
+    };
+    if (textField("title").length > 120) {
+      showFieldError("content", "O título deve ter até 120 caracteres.", form.elements.namedItem("title") as Element | null);
+      return;
+    }
+    if (textField("category").length > 40) {
+      showFieldError("content", "A categoria deve ter até 40 caracteres.", form.elements.namedItem("category") as Element | null);
+      return;
+    }
+    if (textField("subcategory").length > 60) {
+      showFieldError("content", "Use até 60 caracteres na subcategoria.", form.elements.namedItem("subcategory") as Element | null);
+      return;
+    }
+    if (textField("summary").length > 260) {
+      showFieldError("content", "O resumo deve ter até 260 caracteres.", form.elements.namedItem("summary") as Element | null);
+      return;
+    }
+    if (textField("notes").length > 30000) {
+      showFieldError("content", "As anotações devem ter até 30.000 caracteres.", form.elements.namedItem("notes") as Element | null);
+      return;
+    }
+    const seenTags = new Set<string>();
+    const parsedTags = textField("tags").split(/[,\n]/).map((tag) => tag.trim()).filter((tag) => {
+      const key = tag.toLocaleLowerCase("pt-BR");
+      if (!key || seenTags.has(key)) return false;
+      seenTags.add(key);
+      return true;
+    });
+    if (parsedTags.length > 12 || parsedTags.some((tag) => tag.length > 40)) {
+      showFieldError("content", "Use até 12 tags de no máximo 40 caracteres cada.", form.elements.namedItem("tags") as Element | null);
+      return;
+    }
+    if (!study?.published && seriesId) {
+      if (!selectedSeries) {
+        showFieldError("content", "A série escolhida não está mais disponível. Selecione outra série ou escolha ‘Sem série’.", form.elements.namedItem("seriesId") as Element | null);
+        return;
+      }
+      if (!draft) {
+        if (nextEpisode > 100) {
+          showFieldError("content", "A série atingiu o limite de 100 episódios.", form.elements.namedItem("seriesId") as Element | null);
+          return;
+        }
+        const parsedEpisode = episodeNumber ? Number(episodeNumber) : null;
+        if (parsedEpisode !== null && (!Number.isInteger(parsedEpisode) || parsedEpisode < 1 || parsedEpisode > nextEpisode)) {
+          showFieldError("content", `Escolha um número de episódio entre 1 e ${nextEpisode}, ou use a próxima posição.`, form.elements.namedItem("episodeNumber") as Element | null);
+          return;
+        }
       }
     }
     const selectionHtml = data.get("document");
@@ -190,32 +273,72 @@ export function StudyEditor({ study, topics, taxonomy, series, uploadMode, priva
       return payload.reference;
     }
     const sendCloud = uploadMode === "r2" ? sendR2 : sendBlob;
+    const submittedRefs = new Set<string>();
+    const hasValidSignature = async (source: File, expectedContentType: string) => {
+      const header = new Uint8Array(await source.slice(0, SIGNATURE_BYTES).arrayBuffer());
+      return matchesFileSignature(header, expectedContentType);
+    };
     try {
       if (document) {
         uploadTab = "content";
         await readStudyDocument(document);
       }
+      if (coverFile && imageExtension) {
+        uploadTab = "cover";
+        if (!(await hasValidSignature(coverFile, coverFormats[imageExtension]))) {
+          throw new Error("O arquivo de capa não corresponde a uma imagem válida.");
+        }
+      }
+      if (file && extension && cloudUpload) {
+        uploadTab = "audio";
+        if (!(await hasValidSignature(file, cloudAudioFormats[extension]))) {
+          throw new Error("O arquivo de áudio não corresponde a um MP3 ou M4A válido.");
+        }
+      }
+      for (const { kind, file: attachment } of documents) {
+        uploadTab = "documents";
+        if (!(await hasValidSignature(attachment, attachmentFormats[kind]))) {
+          throw new Error("O documento selecionado não corresponde a um " + kind.toUpperCase() + " válido.");
+        }
+      }
       if (coverFile && imageExtension && cloudUpload) {
         uploadTab = "cover";
-        data.set("uploadedCover", await sendCloud(coverFile, "study-covers/" + crypto.randomUUID() + "." + imageExtension, coverFormats[imageExtension]));
+        const ref = await sendCloud(coverFile, "study-covers/" + crypto.randomUUID() + "." + imageExtension, coverFormats[imageExtension]);
+        submittedRefs.add(ref);
+        data.set("uploadedCover", ref);
       }
       if (file && extension && cloudUpload) {
         uploadTab = "audio";
         setProgress(0);
-        data.set("uploadedAudio", await sendCloud(file, "study-audio/" + crypto.randomUUID() + "." + extension, cloudAudioFormats[extension], true));
+        const ref = await sendCloud(file, "study-audio/" + crypto.randomUUID() + "." + extension, cloudAudioFormats[extension], true);
+        submittedRefs.add(ref);
+        data.set("uploadedAudio", ref);
         setProgress(undefined);
       }
       if (cloudUpload) for (const { kind, file: attachment } of documents) {
         uploadTab = "documents";
-        data.set(kind + "Ref", await sendCloud(attachment, "study-documents/" + crypto.randomUUID() + "." + kind, attachmentFormats[kind]));
+        const ref = await sendCloud(attachment, "study-documents/" + crypto.randomUUID() + "." + kind, attachmentFormats[kind]);
+        submittedRefs.add(ref);
+        data.set(kind + "Ref", ref);
         data.set(kind + "Name", attachment.name);
       }
       uploadTab = undefined;
       const response = await fetch(study ? "/api/studies/" + encodeURIComponent(study.id) : "/api/studies", {
         method: study ? "PUT" : "POST", body: data,
       });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.message || "Não foi possível salvar.");
+      const result = await response.json().catch(() => ({})) as SavedStudy & { message?: string; cleanedUploads?: boolean };
+      if (!response.ok) {
+        if (result?.cleanedUploads || (response.status >= 400 && response.status < 500)) {
+          for (const [source, ref] of uploaded.current.entries()) {
+            if (submittedRefs.has(ref)) uploaded.current.delete(source);
+          }
+        }
+        throw new Error(result?.message || "Não foi possível salvar.");
+      }
+      const abandoned = [...uploaded.current.values()].filter((ref) => !submittedRefs.has(ref));
+      if (abandoned.length) cleanupCloudRefs(abandoned);
+      savedRef.current = true;
+      uploaded.current.clear();
       dialog.current?.close();
       onSave(result);
     } catch (reason) {

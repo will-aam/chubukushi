@@ -117,6 +117,26 @@ export async function canReadLocalFile(kind: "audio" | "cover", file: string) {
   return Boolean(sqlite().prepare(`SELECT 1 FROM studies WHERE published = 1 AND ${column} = ?`).get(file));
 }
 
+export async function isFileReferencedInStudies(reference: string): Promise<boolean> {
+  if (!reference) return false;
+  if (process.env.DATABASE_URL) {
+    return Boolean(await prisma().study.findFirst({
+      where: {
+        OR: [
+          { audio: reference },
+          { cover: reference },
+          { pdfFile: reference },
+          { docxFile: reference },
+        ],
+      },
+      select: { id: true },
+    }));
+  }
+  return Boolean(sqlite().prepare(`
+    SELECT 1 FROM studies WHERE audio = ? OR cover = ? OR pdfFile = ? OR docxFile = ? LIMIT 1
+  `).get(reference, reference, reference, reference));
+}
+
 export async function createStudy(fields: StudyFields, change: StudyChange) {
   const id = randomUUID();
   const { html, published = true } = change;

@@ -190,6 +190,19 @@ export function Library({ initialStudies, initialCollections = [], initialTaxono
     }
   }
 
+  async function handleLeave() {
+    try {
+      if (typeof window !== "undefined" && "caches" in window) {
+        const keys = await caches.keys();
+        await Promise.all(keys.map((key) => caches.delete(key)));
+      }
+      navigator.serviceWorker?.controller?.postMessage({ type: "CLEAR_CACHES" });
+    } catch {
+      // Continue sign-out even if Cache Storage is unavailable
+    }
+    await leave();
+  }
+
   function playButton(study: Study, compact = false, collection?: StudyCollection) {
     if (!study.audio) return null;
     const isPlaying = track?.id === study.id && playing;
@@ -259,7 +272,7 @@ export function Library({ initialStudies, initialCollections = [], initialTaxono
             {canManage && <div className="admin-controls flex shrink-0 items-center gap-2">
               <button className="button primary" type="button" onClick={() => setEditing(null)}><Plus size={16} />Novo estudo</button>
               <a className="button secondary admin-organize" href="#organizar" aria-label="Organizar biblioteca" title="Organizar biblioteca"><FolderCog size={16} /><span>Organizar</span></a>
-              <form action={leave}><button type="submit" className="button secondary">Sair</button></form>
+              <form action={handleLeave}><button type="submit" className="button secondary">Sair</button></form>
             </div>}
           </div>
           <main className="main">

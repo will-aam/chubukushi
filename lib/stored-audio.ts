@@ -7,6 +7,7 @@ import { privateBlobPath } from "./attachment-formats";
 import { removePrivateUpload } from "./private-files";
 import { r2Configured } from "./r2";
 import { r2ObjectKey } from "./r2-ref";
+import { matchesFileSignature, SIGNATURE_BYTES } from "./file-signatures";
 
 export function audioMode(): AudioMode {
   if (r2Configured()) return "r2";
@@ -21,6 +22,18 @@ export async function verifyBlob(reference: string) {
   const blob = await head(pathname).catch(() => null);
   if (!blob || blob.url !== reference || blob.contentType !== cloudAudioFormats[extension] || !blob.size || blob.size > audioLimit) {
     throw new InputError("Não foi possível confirmar o áudio no armazenamento.");
+  }
+  const sample = await fetch(blob.url, {
+    headers: { range: `bytes=0-${SIGNATURE_BYTES - 1}` },
+    redirect: "error",
+    cache: "no-store",
+  }).catch(() => null);
+  if (!sample || !sample.ok) {
+    throw new InputError("Não foi possível confirmar o áudio no armazenamento.");
+  }
+  const bytes = new Uint8Array(await sample.arrayBuffer());
+  if (!matchesFileSignature(bytes, cloudAudioFormats[extension])) {
+    throw new InputError("O conteúdo do áudio não corresponde ao formato esperado.");
   }
   return blob.url;
 }
