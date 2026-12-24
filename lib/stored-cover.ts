@@ -8,6 +8,7 @@ import { audioMode } from "./stored-audio";
 import { InputError } from "./study-input";
 import { privateBlobPath } from "./attachment-formats";
 import { removePrivateUpload } from "./private-files";
+import { r2ObjectKey } from "./r2-ref";
 
 const folder = path.join(dataFolder, "covers");
 
@@ -36,7 +37,7 @@ export async function verifyCoverBlob(reference: string) {
 
 export async function removeCover(reference: string | null) {
   if (!reference) return;
-  if (privateBlobPath(reference)) return removePrivateUpload(reference);
+  if (r2ObjectKey(reference) || privateBlobPath(reference)) return removePrivateUpload(reference);
   const pathname = coverBlobPath(reference);
   if (pathname && audioMode() === "blob") {
     await del(pathname).catch(() => console.error("Não foi possível remover a capa do Blob."));

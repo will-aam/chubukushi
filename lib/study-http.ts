@@ -4,8 +4,8 @@ import { audioMode, removeStoredAudio, verifyBlob } from "./stored-audio";
 import { InputError, readStudyDocument } from "./study-input";
 import { coverPreset } from "./cover-options";
 import { removeCover, storeCover, verifyCoverBlob } from "./stored-cover";
-import { attachmentKind, privateBlobPath } from "./attachment-formats";
-import { removeAttachment, storeAttachment, verifyPrivateUpload } from "./private-files";
+import { attachmentKind } from "./attachment-formats";
+import { isPrivateUploadReference, removeAttachment, storeAttachment, verifyPrivateUpload } from "./private-files";
 
 export async function saveStudy(request: Request, id?: string) {
   let localAudio: string | null = null;
@@ -75,7 +75,7 @@ export async function saveStudy(request: Request, id?: string) {
     else if (choice === "custom") {
       const uploadedCover = field("uploadedCover");
       const file = data.get("coverFile");
-      if (uploadedCover && privateBlobPath(uploadedCover)) cover = await verifyPrivateUpload(uploadedCover, "cover");
+      if (uploadedCover && isPrivateUploadReference(uploadedCover)) cover = await verifyPrivateUpload(uploadedCover, "cover");
       else if (uploadedCover && published !== false) cover = await verifyCoverBlob(uploadedCover);
       else if (file instanceof File && file.size && audioMode() === "local") {
         localCover = await storeCover(file);
@@ -93,9 +93,9 @@ export async function saveStudy(request: Request, id?: string) {
       if (uploaded || audioMode() !== "local") throw new InputError("Envie o áudio pelo armazenamento do painel.");
       localAudio = await storeAudio(file);
     }
-    if (uploaded && published === false && !privateBlobPath(uploaded)) throw new InputError("Use o envio privado para salvar o áudio em um rascunho.");
+    if (uploaded && published === false && !isPrivateUploadReference(uploaded)) throw new InputError("Use o envio privado para salvar o áudio em um rascunho.");
     const audio = uploaded
-      ? await (privateBlobPath(uploaded) ? verifyPrivateUpload(uploaded, "audio") : verifyBlob(uploaded))
+      ? await (isPrivateUploadReference(uploaded) ? verifyPrivateUpload(uploaded, "audio") : verifyBlob(uploaded))
       : localAudio;
 
     change.cover = cover;

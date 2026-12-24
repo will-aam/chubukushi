@@ -4,6 +4,7 @@ import { sqlite } from "./sqlite";
 import { addLocalPublishedEpisode, addPublishedEpisode } from "./collections";
 import { audioBlobPath } from "./audio-formats";
 import { privateBlobPath, studyAssetUrl } from "./attachment-formats";
+import { r2ObjectKey } from "./r2-ref";
 import { InputError, notesRequired } from "./study-input";
 import type { EpisodePlacement, Study, StudyFields, StudyRow } from "./types";
 
@@ -27,10 +28,8 @@ function draftPlacement(row: DraftFields): EpisodePlacement | null {
 }
 
 const documentId = { select: { studyId: true } } as const;
-const fileFields = { audio: true, cover: true, pdfFile: true, pdfName: true, docxFile: true, docxName: true } as const;
-const publishedAudio = new Map([
-  ["81714d8a-52e9-4d59-9195-8cccdd662b01.m4a", "/media/brizola-os-cieps-e-a-crise-no-rio.m4a"],
-]);
+const fileFields = { audio: true, cover: true, pdfFile: true, pdfName: true, docxFile: true, docxName: true, published: true } as const;
+const isPrivateAsset = (reference?: string | null) => Boolean(r2ObjectKey(reference) || privateBlobPath(reference));
 
 function filesAfter(change: StudyChange, previous?: Files): Files {
   return {
@@ -74,10 +73,10 @@ function present(row: LocalStudy | RemoteStudy): Study {
   return {
     id, title, category, subcategory, tags: tags ? tags.split("\n") : [], summary, notes, published, attachments,
     draftEpisode: published ? undefined : draftPlacement(row) ?? undefined,
-    cover: cover && privateBlobPath(cover) ? studyAssetUrl(id, "cover", version(cover)) : cover,
+    cover: cover && isPrivateAsset(cover) ? studyAssetUrl(id, "cover", version(cover)) : cover,
     date: typeof date === "string" ? date : date.toISOString(),
-    audio: audio ? (privateBlobPath(audio) ? studyAssetUrl(id, "audio", version(audio))
-      : publishedAudio.get(audio) ?? (audioBlobPath(audio) ? audio : "/audio/" + encodeURIComponent(audio))) : null,
+    audio: audio ? (isPrivateAsset(audio) ? studyAssetUrl(id, "audio", version(audio))
+      : audioBlobPath(audio) ? audio : "/audio/" + encodeURIComponent(audio)) : null,
     document: hasDocument ? "/documentos/" + encodeURIComponent(id) : null,
   };
 }
@@ -106,9 +105,10 @@ export async function getStudyFiles(id: string, includeDrafts: boolean) {
   if (process.env.DATABASE_URL) {
     return prisma().study.findFirst({ where: { id, published: includeDrafts ? undefined : true }, select: fileFields });
   }
-  return sqlite().prepare(`
-    SELECT audio, cover, pdfFile, pdfName, docxFile, docxName FROM studies WHERE id = ? AND (published = 1 OR ?)
-  `).get(id, Number(includeDrafts)) as Files | undefined;
+  const row = sqlite().prepare(`
+    SELECT audio, cover, pdfFile, pdfName, docxFile, docxName, published FROM studies WHERE id = ? AND (published = 1 OR ?)
+  `).get(id, Number(includeDrafts)) as (Files & { published: number }) | undefined;
+  return row ? { ...row, published: Boolean(row.published) } : undefined;
 }
 
 export async function canReadLocalFile(kind: "audio" | "cover", file: string) {

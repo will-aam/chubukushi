@@ -2,6 +2,8 @@ import mammoth from "mammoth";
 import { isAdmin } from "../../../../lib/admin";
 import { privateBlobPath } from "../../../../lib/attachment-formats";
 import { fetchPrivateUpload, readLocalAttachment } from "../../../../lib/private-files";
+import { fetchR2Object, headR2Object, r2Configured, signR2ReadUrl } from "../../../../lib/r2";
+import { r2ObjectKey } from "../../../../lib/r2-ref";
 import { getStudyFiles } from "../../../../lib/studies";
 
 const responseHeaders = {
@@ -19,8 +21,38 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
     const reference = kind === "pdf" ? files.pdfFile : kind === "docx" ? files.docxFile : kind === "audio" ? files.audio : files.cover;
     if (!reference) return missing();
 
-    const source = privateBlobPath(reference)
-      ? await fetchPrivateUpload(reference, kind === "docx" ? null : request.headers.get("range")) : null;
+    const r2Key = r2ObjectKey(reference);
+    if (r2Key) {
+      if (!r2Configured()) return missing();
+      if (kind !== "docx") {
+        if (request.method === "HEAD") {
+          const meta = await headR2Object(r2Key);
+          if (!meta) return missing();
+          const headers = new Headers({
+            ...responseHeaders,
+            "Content-Type": meta.contentType || "application/octet-stream",
+            "Content-Length": String(meta.size),
+            "Accept-Ranges": "bytes",
+          });
+          if (kind === "pdf") headers.set("Content-Disposition", "inline");
+          return new Response(null, { status: 200, headers });
+        }
+        const expiresSeconds = files.published ? 3600 : 300;
+        const signedUrl = await signR2ReadUrl(r2Key, {
+          expiresSeconds,
+          contentDisposition: kind === "pdf" ? "inline" : undefined,
+          cacheControl: files.published ? "private, max-age=3600" : "private, no-store",
+        });
+        return new Response(null, { status: 307, headers: { ...responseHeaders, Location: signedUrl } });
+      }
+    }
+
+    const source = r2Key
+      ? await fetchR2Object(r2Key)
+      : privateBlobPath(reference)
+        ? await fetchPrivateUpload(reference, kind === "docx" ? null : request.headers.get("range"))
+        : null;
+    if (r2Key && !source) return missing();
 
     if (kind === "docx") {
       const bytes = source ? Buffer.from(await source.arrayBuffer()) : await readLocalAttachment(reference);

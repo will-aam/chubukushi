@@ -58,6 +58,7 @@ function shouldBypass(request, url) {
   if (url.pathname === "/sw.js") return true;
   if (url.pathname.startsWith("/api/")) return true;
   if (url.pathname.startsWith("/admin")) return true;
+  if (url.pathname.startsWith("/arquivos/")) return true;
   if (url.pathname.startsWith("/audio/")) return true;
   if (url.pathname.startsWith("/arquivos/")) return true;
   if (url.pathname.startsWith("/capas/")) return true;

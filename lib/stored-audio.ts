@@ -5,8 +5,11 @@ import { audioBlobPath, audioLimit, cloudAudioExtension, cloudAudioFormats } fro
 import type { AudioMode } from "./audio-formats";
 import { privateBlobPath } from "./attachment-formats";
 import { removePrivateUpload } from "./private-files";
+import { r2Configured } from "./r2";
+import { r2ObjectKey } from "./r2-ref";
 
 export function audioMode(): AudioMode {
+  if (r2Configured()) return "r2";
   if (process.env.BLOB_READ_WRITE_TOKEN) return "blob";
   return process.env.VERCEL ? "unavailable" : "local";
 }
@@ -24,7 +27,7 @@ export async function verifyBlob(reference: string) {
 
 export async function removeStoredAudio(reference: string | null) {
   if (!reference) return;
-  if (privateBlobPath(reference)) return removePrivateUpload(reference);
+  if (r2ObjectKey(reference) || privateBlobPath(reference)) return removePrivateUpload(reference);
   const pathname = audioBlobPath(reference);
   if (!pathname) return removeAudio(reference);
   if (audioMode() !== "blob") return;

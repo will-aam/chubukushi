@@ -42,16 +42,16 @@ Os arquivos de áudio locais ficam em `data/audio/`. Guarde essa pasta no backup
 
 ## Administração no site publicado
 
-Na Vercel, configure `STUDY_ADMIN_KEY` como segredo do ambiente Production. Para aceitar novos áudios, conecte um Vercel Blob **público** e habilite a variável `BLOB_READ_WRITE_TOKEN` na conexão. Após atualizar o deploy, entre em `/admin` e use **Novo estudo** ou **Editar** para enviar MP3 ou M4A de até 100 MB. O áudio vai direto do navegador para o Blob, e o Neon registra a URL.
+Na Vercel, configure `STUDY_ADMIN_KEY` como segredo do ambiente Production. Para aceitar capas, áudios e documentos no **Cloudflare R2** (bucket privado no plano grátis, sem `r2.dev` público), configure as variáveis `R2_ACCOUNT_ID`, `R2_BUCKET`, `R2_ACCESS_KEY_ID` e `R2_SECRET_ACCESS_KEY`. Após atualizar o deploy, entre em `/admin` e use **Novo estudo** ou **Editar** para enviar MP3 ou M4A de até 100 MB, capas JPG, PNG, WebP ou AVIF de até 5 MB e documentos PDF ou DOCX de até 10 MB. Os arquivos sobem direto do navegador para o R2 via URL pré-assinada e são servidos por `/arquivos/[id]/[kind]` com verificação de publicação, mantendo rascunhos privados.
 
 No mesmo formulário, **Importar HTML** aceita arquivos completos `.html` ou `.htm` em UTF-8 de até 2 MB. Se enviar um HTML, as anotações ficam opcionais. O documento é salvo no Neon, aparece dentro do estudo e pode ser aberto em nova aba. Use um HTML autocontido, com estilos e scripts embutidos, pois o leitor bloqueia recursos externos.
 
-Em **Capa do estudo**, escolha Aprendizagem, Ideias, Tecnologia, Áudio ou Liquid, ou envie uma imagem JPG, PNG, WebP ou AVIF de até 5 MB. As capas prontas ficam em `public/assets/`. Imagens próprias vão ao Vercel Blob em produção ou a `data/covers/` em desenvolvimento local.
+Em **Capa do estudo**, escolha Aprendizagem, Ideias, Tecnologia, Áudio ou Liquid, ou envie uma imagem JPG, PNG, WebP ou AVIF de até 5 MB. As capas prontas ficam em `public/assets/`. Sem R2 configurado, o painel mantém suporte ao Vercel Blob (`BLOB_READ_WRITE_TOKEN` / `PRIVATE_BLOB_READ_WRITE_TOKEN`) ou ao disco local em `data/audio/` e `data/covers/`.
 
 Na aba **Conteúdo**, classifique o estudo por categoria, subcategoria e tags separadas por vírgula. Em **Séries e playlists → Nova coleção**, escolha o tipo e adicione estudos na ordem desejada. Você pode reordenar, editar ou excluir a coleção pelo painel. Visitantes podem explorar as coleções publicadas e ouvir os áudios na sequência.
 
 Em **Organizar**, crie ou renomeie categorias e subcategorias e continue rascunhos. Renomear atualiza os estudos que usam a classificação. Para excluir uma categoria em uso, mova os estudos primeiro.
 
-Use **Salvar rascunho** com o título e o que já tiver preenchido. A aba **Documentos** aceita um PDF e um DOCX de até 10 MB cada. Para anexos e mídia privados na Vercel, conecte um Blob privado com o prefixo `PRIVATE_BLOB` e habilite `PRIVATE_BLOB_READ_WRITE_TOKEN`. O site controla o acesso aos arquivos de acordo com a publicação do estudo.
+Use **Salvar rascunho** com o título e o que já tiver preenchido. A aba **Documentos** aceita um PDF e um DOCX de até 10 MB cada. Com o Cloudflare R2 conectado, todos os anexos, capas e áudios ficam privados no bucket e o site controla o acesso de acordo com a publicação do estudo.
 
-O disco em `data/audio/` continua disponível para desenvolvimento local. Em produção, o Vercel Blob no plano Hobby opera dentro da [franquia gratuita](https://vercel.com/docs/vercel-blob/usage-and-pricing).
+O Cloudflare R2 no plano grátis inclui 10 GB/mês de armazenamento, 1 milhão de operações Classe A, 10 milhões de operações Classe B e **zero custo de egress** (banda de saída). O disco em `data/audio/` continua disponível para desenvolvimento local sem variáveis R2.

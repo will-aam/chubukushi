@@ -8,6 +8,12 @@ import { coverExtension, coverFormats, coverLimit, isCoverBlobPath } from "./cov
 import { dataFolder } from "./sqlite";
 import { InputError } from "./study-input";
 import type { AttachmentKind } from "./types";
+import { deleteR2Object, headR2Object, r2Configured } from "./r2";
+import { r2ObjectKey } from "./r2-ref";
+
+export function isPrivateUploadReference(reference?: string | null) {
+  return Boolean(r2ObjectKey(reference) || privateBlobPath(reference));
+}
 
 export const localAttachment = /^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}\.(pdf|docx)$/;
 const folder = path.join(dataFolder, "documents");
@@ -23,6 +29,18 @@ export function privateUploadRules(pathname: string) {
 }
 
 export async function verifyPrivateUpload(reference: string, kind: AttachmentKind | "audio" | "cover") {
+  const r2Key = r2ObjectKey(reference);
+  if (r2Key) {
+    const rules = privateUploadRules(r2Key);
+    if (!rules || rules.kind !== kind || !r2Configured()) throw new InputError("Arquivo enviado inválido.");
+    const object = await headR2Object(r2Key).catch(() => null);
+    if (!object) throw new InputError("Não foi possível confirmar o arquivo no armazenamento.");
+    if (object.contentType !== rules.contentType || !object.size || object.size > rules.limit) {
+      await deleteR2Object(r2Key).catch(() => {});
+      throw new InputError("Não foi possível confirmar o arquivo no armazenamento.");
+    }
+    return reference;
+  }
   const pathname = privateBlobPath(reference);
   const rules = pathname && privateUploadRules(pathname);
   const token = process.env.PRIVATE_BLOB_READ_WRITE_TOKEN;
@@ -35,6 +53,13 @@ export async function verifyPrivateUpload(reference: string, kind: AttachmentKin
 }
 
 export async function removePrivateUpload(reference?: string | null) {
+  const r2Key = r2ObjectKey(reference);
+  if (r2Key) {
+    if (privateUploadRules(r2Key) && r2Configured()) {
+      await deleteR2Object(r2Key).catch(() => console.error("Não foi possível limpar um arquivo no R2."));
+    }
+    return;
+  }
   const pathname = privateBlobPath(reference);
   const token = process.env.PRIVATE_BLOB_READ_WRITE_TOKEN;
   if (!pathname || !privateUploadRules(pathname) || !token) return;

@@ -4,11 +4,32 @@ import { audioLimit, cloudAudioExtension, cloudAudioFormats, isAudioBlobPath } f
 import { audioMode } from "../../../../lib/stored-audio";
 import { coverExtension, coverFormats, coverLimit, isCoverBlobPath } from "../../../../lib/cover-options";
 import { privateUploadRules } from "../../../../lib/private-files";
+import { signR2UploadUrl } from "../../../../lib/r2";
+import { toR2Reference } from "../../../../lib/r2-ref";
 
 export async function POST(request: Request) {
+  const mode = audioMode();
+  if (mode === "r2") {
+    const denied = await denyUnauthorizedMutation(request);
+    if (denied) return denied;
+    try {
+      const body = await request.json() as { pathname?: unknown; contentType?: unknown; size?: unknown };
+      const pathname = typeof body?.pathname === "string" ? body.pathname : "";
+      const rules = privateUploadRules(pathname);
+      const size = typeof body?.size === "number" ? body.size : 0;
+      if (!rules || body?.contentType !== rules.contentType || !Number.isFinite(size) || size <= 0 || size > rules.limit) {
+        return Response.json({ error: "Solicitação de envio inválida." }, { status: 400 });
+      }
+      const uploadUrl = await signR2UploadUrl(pathname, rules.contentType, 900);
+      return Response.json({ uploadUrl, reference: toR2Reference(pathname), contentType: rules.contentType });
+    } catch {
+      return Response.json({ error: "Não foi possível autorizar o envio." }, { status: 400 });
+    }
+  }
+
   const isPrivate = new URL(request.url).searchParams.get("access") === "private";
   const token = isPrivate ? process.env.PRIVATE_BLOB_READ_WRITE_TOKEN : process.env.BLOB_READ_WRITE_TOKEN;
-  if (audioMode() !== "blob") return Response.json({ error: "Armazenamento de arquivos indisponível." }, { status: 503 });
+  if (mode !== "blob") return Response.json({ error: "Armazenamento de arquivos indisponível." }, { status: 503 });
 
   try {
     const body = await request.json() as HandleUploadBody;

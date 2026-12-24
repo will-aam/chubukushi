@@ -5,7 +5,7 @@ export const cloudAudioFormats = {
   m4a: "audio/mp4",
 } as const;
 
-export type AudioMode = "local" | "blob" | "unavailable";
+export type AudioMode = "local" | "blob" | "r2" | "unavailable";
 
 export function cloudAudioExtension(filename: string) {
   const extension = filename.split(".").at(-1)?.toLowerCase();

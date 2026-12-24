@@ -130,13 +130,14 @@ export function StudyEditor({ study, topics, taxonomy, series, uploadMode, priva
       showFieldError("audio", "O áudio deve ter até 100 MB.", form.querySelector("#audio-file"));
       return;
     }
+    const cloudUpload = uploadMode === "r2" || uploadMode === "blob";
     const extension = file ? cloudAudioExtension(file.name) : null;
-    if (file && uploadMode === "blob" && !extension) {
+    if (file && cloudUpload && !extension) {
       showFieldError("audio", "Selecione um arquivo MP3 ou M4A.", form.querySelector("#audio-file"));
       return;
     }
     if (!file || uploadMode !== "local") data.delete("audio");
-    if (uploadMode === "blob" && !privateUploads && (documents.length || draft && (coverFile || file))) {
+    if (cloudUpload && !privateUploads && (documents.length || draft && (coverFile || file))) {
       setError("O armazenamento privado de arquivos ainda não está conectado.");
       return;
     }
@@ -156,24 +157,57 @@ export function StudyEditor({ study, topics, taxonomy, series, uploadMode, priva
       uploaded.current.set(source, blob.url);
       return blob.url;
     }
+    async function sendR2(source: File, pathname: string, contentType: string, trackProgress = false) {
+      const cached = uploaded.current.get(source);
+      if (cached) return cached;
+      const authorization = await fetch("/api/audio/upload", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ pathname, contentType, size: source.size }),
+      });
+      const payload = await authorization.json().catch(() => null) as { uploadUrl?: string; reference?: string; error?: string } | null;
+      if (!authorization.ok || !payload?.uploadUrl || !payload.reference) {
+        throw new Error(payload?.error || "Não foi possível autorizar o envio.");
+      }
+      await new Promise<void>((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        xhr.open("PUT", payload.uploadUrl!);
+        xhr.setRequestHeader("Content-Type", contentType);
+        if (trackProgress) {
+          xhr.upload.onprogress = (event) => {
+            if (event.lengthComputable) setProgress(Math.round((event.loaded / event.total) * 100));
+          };
+        }
+        xhr.onload = () => {
+          if (xhr.status >= 200 && xhr.status < 300) resolve();
+          else reject(new Error("Não foi possível enviar o arquivo para o armazenamento."));
+        };
+        xhr.onerror = () => reject(new Error("Falha de rede ao enviar o arquivo."));
+        xhr.onabort = () => reject(new Error("Envio cancelado."));
+        xhr.send(source);
+      });
+      uploaded.current.set(source, payload.reference);
+      return payload.reference;
+    }
+    const sendCloud = uploadMode === "r2" ? sendR2 : sendBlob;
     try {
       if (document) {
         uploadTab = "content";
         await readStudyDocument(document);
       }
-      if (coverFile && imageExtension && uploadMode === "blob") {
+      if (coverFile && imageExtension && cloudUpload) {
         uploadTab = "cover";
-        data.set("uploadedCover", await sendBlob(coverFile, "study-covers/" + crypto.randomUUID() + "." + imageExtension, coverFormats[imageExtension]));
+        data.set("uploadedCover", await sendCloud(coverFile, "study-covers/" + crypto.randomUUID() + "." + imageExtension, coverFormats[imageExtension]));
       }
-      if (file && extension && uploadMode === "blob") {
+      if (file && extension && cloudUpload) {
         uploadTab = "audio";
         setProgress(0);
-        data.set("uploadedAudio", await sendBlob(file, "study-audio/" + crypto.randomUUID() + "." + extension, cloudAudioFormats[extension], true));
+        data.set("uploadedAudio", await sendCloud(file, "study-audio/" + crypto.randomUUID() + "." + extension, cloudAudioFormats[extension], true));
         setProgress(undefined);
       }
-      if (uploadMode === "blob") for (const { kind, file: attachment } of documents) {
+      if (cloudUpload) for (const { kind, file: attachment } of documents) {
         uploadTab = "documents";
-        data.set(kind + "Ref", await sendBlob(attachment, "study-documents/" + crypto.randomUUID() + "." + kind, attachmentFormats[kind]));
+        data.set(kind + "Ref", await sendCloud(attachment, "study-documents/" + crypto.randomUUID() + "." + kind, attachmentFormats[kind]));
         data.set(kind + "Name", attachment.name);
       }
       uploadTab = undefined;
@@ -272,10 +306,10 @@ export function StudyEditor({ study, topics, taxonomy, series, uploadMode, priva
           </div>
           <div role="tabpanel" id="editor-panel-audio" aria-labelledby="editor-tab-audio" hidden={activeTab !== "audio"}>
             <div className="upload-area">
-              <div className="mb-2 flex items-center gap-2"><Upload size={18} /><label htmlFor="audio-file">Resumo em áudio <small>{uploadMode === "blob" ? "MP3 ou M4A · até 100 MB" : "opcional · até 100 MB"}</small></label></div>
+              <div className="mb-2 flex items-center gap-2"><Upload size={18} /><label htmlFor="audio-file">Resumo em áudio <small>{uploadMode === "r2" || uploadMode === "blob" ? "MP3 ou M4A · até 100 MB" : "opcional · até 100 MB"}</small></label></div>
               {uploadMode === "unavailable" && <p className="text-muted">O armazenamento de áudio ainda não está conectado.</p>}
               <input type="file" id="audio-file" name="audio" disabled={saving || uploadMode === "unavailable"}
-                accept={uploadMode === "blob" ? ".mp3,.m4a,audio/mpeg,audio/mp4" : "audio/*,.mp3,.wav,.m4a,.ogg,.opus,.webm,.aac,.flac"} />
+                accept={uploadMode === "r2" || uploadMode === "blob" ? ".mp3,.m4a,audio/mpeg,audio/mp4" : "audio/*,.mp3,.wav,.m4a,.ogg,.opus,.webm,.aac,.flac"} />
               {progress !== undefined && <div className="mt-3">
                 <label htmlFor="audio-progress">Enviando áudio · {progress}%</label>
                 <progress id="audio-progress" className="w-full accent-red-500" max={100} value={progress} />
