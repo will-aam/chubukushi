@@ -5,7 +5,7 @@ export const cloudAudioFormats = {
   m4a: "audio/mp4",
 } as const;
 
-export type AudioMode = "local" | "blob" | "r2" | "unavailable";
+export type AudioMode = "local" | "r2" | "unavailable";
 
 export function cloudAudioExtension(filename: string) {
   const extension = filename.split(".").at(-1)?.toLowerCase();
@@ -14,16 +14,4 @@ export function cloudAudioExtension(filename: string) {
 
 export function isAudioBlobPath(pathname: string) {
   return /^study-audio\/[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}\.(mp3|m4a)$/.test(pathname);
-}
-
-export function audioBlobPath(reference: string) {
-  try {
-    const url = new URL(reference);
-    const pathname = url.pathname.slice(1);
-    return url.protocol === "https:" && url.hostname.endsWith(".public.blob.vercel-storage.com")
-      && !url.port && !url.username && !url.password && !url.search && !url.hash && isAudioBlobPath(pathname)
-      ? pathname : null;
-  } catch {
-    return null;
-  }
 }

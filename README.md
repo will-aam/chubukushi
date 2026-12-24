@@ -46,7 +46,7 @@ Na Vercel, configure `STUDY_ADMIN_KEY` como segredo do ambiente Production. Para
 
 No mesmo formulário, **Importar HTML** aceita arquivos completos `.html` ou `.htm` em UTF-8 de até 2 MB. Se enviar um HTML, as anotações ficam opcionais. O documento é salvo no Neon, aparece dentro do estudo e pode ser aberto em nova aba. Use um HTML autocontido, com estilos e scripts embutidos, pois o leitor bloqueia recursos externos.
 
-Em **Capa do estudo**, escolha Aprendizagem, Ideias, Tecnologia, Áudio ou Liquid, ou envie uma imagem JPG, PNG, WebP ou AVIF de até 5 MB. As capas prontas ficam em `public/assets/`. Sem R2 configurado, o painel mantém suporte ao Vercel Blob (`BLOB_READ_WRITE_TOKEN` / `PRIVATE_BLOB_READ_WRITE_TOKEN`) ou ao disco local em `data/audio/` e `data/covers/`.
+Em **Capa do estudo**, escolha Aprendizagem, Ideias, Tecnologia, Áudio ou Liquid, ou envie uma imagem JPG, PNG, WebP ou AVIF de até 5 MB. As capas prontas ficam em `public/assets/`. Sem R2 configurado, o painel usa o disco local em `data/audio/` e `data/covers/` durante o desenvolvimento.
 
 Na aba **Conteúdo**, classifique o estudo por categoria, subcategoria e tags separadas por vírgula. Em **Séries e playlists → Nova coleção**, escolha o tipo e adicione estudos na ordem desejada. Você pode reordenar, editar ou excluir a coleção pelo painel. Visitantes podem explorar as coleções publicadas e ouvir os áudios na sequência.
 

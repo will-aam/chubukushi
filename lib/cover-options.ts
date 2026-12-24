@@ -33,21 +33,8 @@ export function isCoverBlobPath(pathname: string) {
   return pathname.startsWith("study-covers/") && isCoverFilename(pathname.slice("study-covers/".length));
 }
 
-export function coverBlobPath(reference: string) {
-  try {
-    const url = new URL(reference);
-    const pathname = url.pathname.slice(1);
-    return url.protocol === "https:" && url.hostname.endsWith(".public.blob.vercel-storage.com")
-      && !url.port && !url.username && !url.password && !url.search && !url.hash && isCoverBlobPath(pathname)
-      ? pathname : null;
-  } catch {
-    return null;
-  }
-}
-
 export function coverImage(reference?: string | null) {
   if (!reference) return null;
   if (/^\/arquivos\/[a-z\d-]+\/cover\?v=[a-z\d.-]+$/i.test(reference)) return reference;
-  return coverPreset(reference)?.image ?? (coverBlobPath(reference) ? reference
-    : isCoverFilename(reference) ? "/capas/" + reference : null);
+  return coverPreset(reference)?.image ?? (isCoverFilename(reference) ? "/capas/" + reference : null);
 }

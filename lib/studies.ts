@@ -2,8 +2,7 @@ import { randomUUID } from "node:crypto";
 import { prisma, table } from "./prisma";
 import { sqlite } from "./sqlite";
 import { addLocalPublishedEpisode, addPublishedEpisode } from "./collections";
-import { audioBlobPath } from "./audio-formats";
-import { privateBlobPath, studyAssetUrl } from "./attachment-formats";
+import { studyAssetUrl } from "./attachment-formats";
 import { r2ObjectKey } from "./r2-ref";
 import { InputError, notesRequired } from "./study-input";
 import type { EpisodePlacement, Study, StudyFields, StudyRow } from "./types";
@@ -29,7 +28,7 @@ function draftPlacement(row: DraftFields): EpisodePlacement | null {
 
 const documentId = { select: { studyId: true } } as const;
 const fileFields = { audio: true, cover: true, pdfFile: true, pdfName: true, docxFile: true, docxName: true, published: true } as const;
-const isPrivateAsset = (reference?: string | null) => Boolean(r2ObjectKey(reference) || privateBlobPath(reference));
+const isPrivateAsset = (reference?: string | null) => Boolean(r2ObjectKey(reference));
 
 function filesAfter(change: StudyChange, previous?: Files): Files {
   return {
@@ -75,8 +74,7 @@ function present(row: LocalStudy | RemoteStudy): Study {
     draftEpisode: published ? undefined : draftPlacement(row) ?? undefined,
     cover: cover && isPrivateAsset(cover) ? studyAssetUrl(id, "cover", version(cover)) : cover,
     date: typeof date === "string" ? date : date.toISOString(),
-    audio: audio ? (isPrivateAsset(audio) ? studyAssetUrl(id, "audio", version(audio))
-      : audioBlobPath(audio) ? audio : "/audio/" + encodeURIComponent(audio)) : null,
+    audio: audio ? (isPrivateAsset(audio) ? studyAssetUrl(id, "audio", version(audio)) : "/audio/" + encodeURIComponent(audio)) : null,
     document: hasDocument ? "/documentos/" + encodeURIComponent(id) : null,
   };
 }

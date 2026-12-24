@@ -7,6 +7,7 @@ export function DocumentReader({ url, title }: { url: string; title: string }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [ready, setReady] = useState(false);
   const [height, setHeight] = useState<number>();
+  const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
     function receive(event: MessageEvent) {
@@ -29,15 +30,19 @@ export function DocumentReader({ url, title }: { url: string; title: string }) {
   }, []);
 
   return (
-    <section className="document-reader" aria-label="Dossiê completo">
+    <section id="leitura-do-estudo" className="document-reader" aria-labelledby="reader-title" tabIndex={-1}>
       <div className="reader-toolbar">
-        <div className="flex min-w-0 items-center gap-2"><Maximize2 size={16} aria-hidden /><h2>Dossiê completo</h2></div>
+        <div className="flex min-w-0 items-center gap-2"><Maximize2 size={16} aria-hidden /><h2 id="reader-title">Dossiê completo</h2></div>
         <a href={url} target="_blank" rel="noopener" className="button secondary">
           Abrir em nova aba<ArrowUpRight size={15} aria-hidden />
         </a>
       </div>
-      <iframe className="document-frame" ref={frame} title={title} src={ready ? url + "?embed=1" : undefined}
-        sandbox="allow-scripts" style={height ? { height } : undefined} />
+      <div className="reader-content" aria-busy={!loaded && !height}>
+        {!loaded && !height && <p className="reader-loading" role="status">Carregando documento…</p>}
+        {ready && <iframe className="document-frame" ref={frame} title={title} src={url + "?embed=1"}
+          sandbox="allow-scripts" data-loading={!loaded && !height} onLoad={() => setLoaded(true)}
+          style={height ? { height } : undefined} />}
+      </div>
     </section>
   );
 }

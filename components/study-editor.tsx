@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, useState } from "react";
 import { FileCode, FileText, Headphones, Image as ImageIcon, Upload, X } from "lucide-react";
-import { upload } from "@vercel/blob/client";
 import type { FormEvent, KeyboardEvent } from "react";
 import type { SavedStudy, Study, StudyCollection, TaxonomyEntry } from "../lib/types";
 import { audioLimit, cloudAudioExtension, cloudAudioFormats } from "../lib/audio-formats";
@@ -22,19 +21,20 @@ const editorTabs = [
 
 type EditorTab = typeof editorTabs[number]["id"];
 
-export function StudyEditor({ study, topics, taxonomy, series, uploadMode, privateUploads, onClose, onSave }: {
+export function StudyEditor({ study, topics, taxonomy, series, uploadMode, onClose, onSave }: {
   study?: Study;
   topics: string[];
   taxonomy: TaxonomyEntry[];
   series: StudyCollection[];
   uploadMode: AudioMode;
-  privateUploads: boolean;
   onClose: () => void;
   onSave: (study: SavedStudy) => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const title = useRef<HTMLInputElement>(null);
   const body = useRef<HTMLDivElement>(null);
+  const organization = useRef<HTMLDetailsElement>(null);
+  const [dirty, setDirty] = useState(false);
   const [activeTab, setActiveTab] = useState<EditorTab>("content");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -77,8 +77,20 @@ export function StudyEditor({ study, topics, taxonomy, series, uploadMode, priva
     };
   }, []);
 
+  useEffect(() => {
+    if (!dirty) return;
+    function warnBeforeLeaving(event: BeforeUnloadEvent) {
+      if (savedRef.current) return;
+      event.preventDefault();
+      event.returnValue = true;
+    }
+    window.addEventListener("beforeunload", warnBeforeLeaving);
+    return () => window.removeEventListener("beforeunload", warnBeforeLeaving);
+  }, [dirty]);
+
   function dismiss() {
     if (saving) return;
+    if (dirty && !window.confirm("Fechar o editor e descartar as alterações que ainda não foram salvas?")) return;
     if (!savedRef.current && uploaded.current.size > 0) {
       cleanupCloudRefs([...uploaded.current.values()]);
       uploaded.current.clear();
@@ -108,6 +120,7 @@ export function StudyEditor({ study, topics, taxonomy, series, uploadMode, priva
   function showFieldError(tab: EditorTab, message: string, field: Element | null) {
     chooseTab(tab);
     setError(message);
+    if (organization.current?.contains(field)) organization.current.open = true;
     if (field instanceof HTMLElement) requestAnimationFrame(() => field.focus());
   }
 
@@ -213,33 +226,16 @@ export function StudyEditor({ study, topics, taxonomy, series, uploadMode, priva
       showFieldError("audio", "O áudio deve ter até 100 MB.", form.querySelector("#audio-file"));
       return;
     }
-    const cloudUpload = uploadMode === "r2" || uploadMode === "blob";
+    const isR2 = uploadMode === "r2";
     const extension = file ? cloudAudioExtension(file.name) : null;
-    if (file && cloudUpload && !extension) {
+    if (file && isR2 && !extension) {
       showFieldError("audio", "Selecione um arquivo MP3 ou M4A.", form.querySelector("#audio-file"));
       return;
     }
     if (!file || uploadMode !== "local") data.delete("audio");
-    if (cloudUpload && !privateUploads && (documents.length || draft && (coverFile || file))) {
-      setError("O armazenamento privado de arquivos ainda não está conectado.");
-      return;
-    }
     setSaving(true);
     setError("");
     let uploadTab: EditorTab | undefined;
-    async function sendBlob(source: File, pathname: string, contentType: string, trackProgress = false) {
-      const cached = uploaded.current.get(source);
-      if (cached) return cached;
-      const blob = await upload(pathname, source, {
-        access: privateUploads ? "private" : "public",
-        handleUploadUrl: "/api/audio/upload" + (privateUploads ? "?access=private" : ""),
-        contentType,
-        multipart: source.size > 8 * 1024 * 1024,
-        onUploadProgress: trackProgress ? ({ percentage }) => setProgress(Math.round(percentage)) : undefined,
-      });
-      uploaded.current.set(source, blob.url);
-      return blob.url;
-    }
     async function sendR2(source: File, pathname: string, contentType: string, trackProgress = false) {
       const cached = uploaded.current.get(source);
       if (cached) return cached;
@@ -272,7 +268,6 @@ export function StudyEditor({ study, topics, taxonomy, series, uploadMode, priva
       uploaded.current.set(source, payload.reference);
       return payload.reference;
     }
-    const sendCloud = uploadMode === "r2" ? sendR2 : sendBlob;
     const submittedRefs = new Set<string>();
     const hasValidSignature = async (source: File, expectedContentType: string) => {
       const header = new Uint8Array(await source.slice(0, SIGNATURE_BYTES).arrayBuffer());
@@ -289,7 +284,7 @@ export function StudyEditor({ study, topics, taxonomy, series, uploadMode, priva
           throw new Error("O arquivo de capa não corresponde a uma imagem válida.");
         }
       }
-      if (file && extension && cloudUpload) {
+      if (file && extension && isR2) {
         uploadTab = "audio";
         if (!(await hasValidSignature(file, cloudAudioFormats[extension]))) {
           throw new Error("O arquivo de áudio não corresponde a um MP3 ou M4A válido.");
@@ -301,23 +296,23 @@ export function StudyEditor({ study, topics, taxonomy, series, uploadMode, priva
           throw new Error("O documento selecionado não corresponde a um " + kind.toUpperCase() + " válido.");
         }
       }
-      if (coverFile && imageExtension && cloudUpload) {
+      if (coverFile && imageExtension && isR2) {
         uploadTab = "cover";
-        const ref = await sendCloud(coverFile, "study-covers/" + crypto.randomUUID() + "." + imageExtension, coverFormats[imageExtension]);
+        const ref = await sendR2(coverFile, "study-covers/" + crypto.randomUUID() + "." + imageExtension, coverFormats[imageExtension]);
         submittedRefs.add(ref);
         data.set("uploadedCover", ref);
       }
-      if (file && extension && cloudUpload) {
+      if (file && extension && isR2) {
         uploadTab = "audio";
         setProgress(0);
-        const ref = await sendCloud(file, "study-audio/" + crypto.randomUUID() + "." + extension, cloudAudioFormats[extension], true);
+        const ref = await sendR2(file, "study-audio/" + crypto.randomUUID() + "." + extension, cloudAudioFormats[extension], true);
         submittedRefs.add(ref);
         data.set("uploadedAudio", ref);
         setProgress(undefined);
       }
-      if (cloudUpload) for (const { kind, file: attachment } of documents) {
+      if (isR2) for (const { kind, file: attachment } of documents) {
         uploadTab = "documents";
-        const ref = await sendCloud(attachment, "study-documents/" + crypto.randomUUID() + "." + kind, attachmentFormats[kind]);
+        const ref = await sendR2(attachment, "study-documents/" + crypto.randomUUID() + "." + kind, attachmentFormats[kind]);
         submittedRefs.add(ref);
         data.set(kind + "Ref", ref);
         data.set(kind + "Name", attachment.name);
@@ -354,7 +349,7 @@ export function StudyEditor({ study, topics, taxonomy, series, uploadMode, priva
       event.preventDefault();
       dismiss();
     }}>
-      <form className="editor-form" onSubmit={submit} noValidate>
+      <form className="editor-form" onSubmit={submit} onChange={() => setDirty(true)} noValidate>
         <div className="editor-header">
           <div>
             <h2 id="editor-title">{study ? "Editar estudo" : "Novo estudo"}</h2>
@@ -376,46 +371,8 @@ export function StudyEditor({ study, topics, taxonomy, series, uploadMode, priva
         </div>
         <div ref={body} className="editor-body">
           <div role="tabpanel" id="editor-panel-content" aria-labelledby="editor-tab-content" hidden={activeTab !== "content"}>
-            <div className="grid gap-x-3 sm:grid-cols-[1.4fr_1fr]">
-              <label>Título<input ref={title} name="title" defaultValue={study?.title} required maxLength={120} placeholder="O que você estudou?" /></label>
-              <label>Categoria<input name="category" value={category} onChange={(event) => setCategory(event.target.value)} maxLength={40} list="study-topics" placeholder="Ex. História do Brasil" /></label>
-              <datalist id="study-topics">{topics.map((topic) => <option key={topic} value={topic} />)}</datalist>
-            </div>
-            <div className="grid gap-x-3 sm:grid-cols-2">
-              <label>Subcategoria <small>opcional</small><input name="subcategory" defaultValue={study?.subcategory} maxLength={60} list="study-subtopics" placeholder="Ex. República" /></label>
-              <datalist id="study-subtopics">{taxonomy.filter((item) => item.category === category && item.subcategory)
-                .map((item) => <option key={item.subcategory} value={item.subcategory} />)}</datalist>
-              <label>Tags <small>separadas por vírgula</small><input name="tags" defaultValue={study?.tags.join(", ")} maxLength={512} placeholder="Ex. Brizola, CIEPs" /></label>
-            </div>
-            {!study?.published && (series.length > 0 || seriesId) && <div className="grid gap-x-3 sm:grid-cols-2">
-              <label>Série <small>opcional</small>
-                <select name="seriesId" value={seriesId} onChange={(event) => {
-                  setSeriesId(event.target.value);
-                  setEpisodeNumber("");
-                }}>
-                  <option value="">Sem série</option>
-                  {seriesId && !selectedSeries && <option value={seriesId}>Série indisponível</option>}
-                  {series.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}
-                </select>
-              </label>
-              {selectedSeries && <label>Número do episódio
-                <select name="episodeNumber" value={episodeNumber} onChange={(event) => setEpisodeNumber(event.target.value)}>
-                  <option value="">Próximo episódio ({nextEpisode})</option>
-                  {Number(episodeNumber) > nextEpisode && <option value={episodeNumber}>Episódio {episodeNumber} · posição indisponível</option>}
-                  {Array.from({ length: Math.min(nextEpisode, 100) }, (_, index) => index + 1).map((number) => (
-                    <option key={number} value={number}>Episódio {number}</option>
-                  ))}
-                </select>
-              </label>}
-              {selectedSeries && <p className="mb-3 text-xs text-muted sm:col-span-2">
-                {Number(episodeNumber) > 0 && Number(episodeNumber) < nextEpisode
-                  ? "Ao publicar, os episódios a partir desta posição avançam uma posição."
-                  : "O estudo entra na série quando for publicado."}
-              </p>}
-            </div>}
-            <label>Resumo <small>opcional</small><input name="summary" defaultValue={study?.summary} maxLength={260} placeholder="Uma frase sobre o estudo" /></label>
-            <label>Anotações<textarea name="notes" defaultValue={study?.notes} maxLength={30000} rows={4} placeholder="Escreva aqui o que você aprendeu…" /></label>
-            <div className="upload-area">
+            <label>Título<input ref={title} name="title" defaultValue={study?.title} required maxLength={120} placeholder="O que você estudou?" /></label>
+            <div className="upload-area mb-4">
               <div className="mb-2 flex items-center gap-2"><FileCode size={18} /><label htmlFor="document-file">Importar HTML <small>opcional · até 2 MB</small></label></div>
               <input type="file" id="document-file" name="document" accept=".html,.htm,text/html" disabled={saving}
                 aria-describedby="document-hint" />
@@ -423,16 +380,57 @@ export function StudyEditor({ study, topics, taxonomy, series, uploadMode, priva
                 {study?.document ? "Selecione um arquivo para substituir o HTML atual." : "Use um arquivo completo em UTF-8. Com HTML, as anotações são opcionais."}
               </p>
             </div>
+            <label>Anotações<textarea name="notes" defaultValue={study?.notes} maxLength={30000} rows={4} placeholder="Escreva aqui o que você aprendeu…" /></label>
+            <label>Resumo <small>opcional</small><input name="summary" defaultValue={study?.summary} maxLength={260} placeholder="Uma frase sobre o estudo" /></label>
+            <details ref={organization} className="editor-organization">
+              <summary>Organização <small>Categoria, tags e série</small></summary>
+              <div className="editor-organization-fields">
+                <div className="grid gap-x-3 sm:grid-cols-2">
+                  <label>Categoria<input name="category" value={category} onChange={(event) => setCategory(event.target.value)} maxLength={40} list="study-topics" placeholder="Ex. História do Brasil" /></label>
+                  <datalist id="study-topics">{topics.map((topic) => <option key={topic} value={topic} />)}</datalist>
+                  <label>Subcategoria <small>opcional</small><input name="subcategory" defaultValue={study?.subcategory} maxLength={60} list="study-subtopics" placeholder="Ex. República" /></label>
+                  <datalist id="study-subtopics">{taxonomy.filter((item) => item.category === category && item.subcategory)
+                    .map((item) => <option key={item.subcategory} value={item.subcategory} />)}</datalist>
+                </div>
+                <label>Tags <small>separadas por vírgula</small><input name="tags" defaultValue={study?.tags.join(", ")} maxLength={512} placeholder="Ex. Brizola, CIEPs" /></label>
+                {!study?.published && (series.length > 0 || seriesId) && <div className="grid gap-x-3 sm:grid-cols-2">
+                  <label>Série <small>opcional</small>
+                    <select name="seriesId" value={seriesId} onChange={(event) => {
+                      setSeriesId(event.target.value);
+                      setEpisodeNumber("");
+                    }}>
+                      <option value="">Sem série</option>
+                      {seriesId && !selectedSeries && <option value={seriesId}>Série indisponível</option>}
+                      {series.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}
+                    </select>
+                  </label>
+                  {selectedSeries && <label>Número do episódio
+                    <select name="episodeNumber" value={episodeNumber} onChange={(event) => setEpisodeNumber(event.target.value)}>
+                      <option value="">Próximo episódio ({nextEpisode})</option>
+                      {Number(episodeNumber) > nextEpisode && <option value={episodeNumber}>Episódio {episodeNumber} · posição indisponível</option>}
+                      {Array.from({ length: Math.min(nextEpisode, 100) }, (_, index) => index + 1).map((number) => (
+                        <option key={number} value={number}>Episódio {number}</option>
+                      ))}
+                    </select>
+                  </label>}
+                  {selectedSeries && <p className="mb-3 text-xs text-muted sm:col-span-2">
+                    {Number(episodeNumber) > 0 && Number(episodeNumber) < nextEpisode
+                      ? "Ao publicar, os episódios a partir desta posição avançam uma posição."
+                      : "O estudo entra na série quando for publicado."}
+                  </p>}
+                </div>}
+              </div>
+            </details>
           </div>
           <div role="tabpanel" id="editor-panel-cover" aria-labelledby="editor-tab-cover" hidden={activeTab !== "cover"}>
-            <CoverPicker current={study?.cover} disabled={saving} canUpload={uploadMode !== "unavailable"} />
+            <CoverPicker current={study?.cover} disabled={saving} canUpload={uploadMode !== "unavailable"} onChange={() => setDirty(true)} />
           </div>
           <div role="tabpanel" id="editor-panel-audio" aria-labelledby="editor-tab-audio" hidden={activeTab !== "audio"}>
             <div className="upload-area">
-              <div className="mb-2 flex items-center gap-2"><Upload size={18} /><label htmlFor="audio-file">Resumo em áudio <small>{uploadMode === "r2" || uploadMode === "blob" ? "MP3 ou M4A · até 100 MB" : "opcional · até 100 MB"}</small></label></div>
+              <div className="mb-2 flex items-center gap-2"><Upload size={18} /><label htmlFor="audio-file">Resumo em áudio <small>{uploadMode === "r2" ? "MP3 ou M4A · até 100 MB" : "opcional · até 100 MB"}</small></label></div>
               {uploadMode === "unavailable" && <p className="text-muted">O armazenamento de áudio ainda não está conectado.</p>}
               <input type="file" id="audio-file" name="audio" disabled={saving || uploadMode === "unavailable"}
-                accept={uploadMode === "r2" || uploadMode === "blob" ? ".mp3,.m4a,audio/mpeg,audio/mp4" : "audio/*,.mp3,.wav,.m4a,.ogg,.opus,.webm,.aac,.flac"} />
+                accept={uploadMode === "r2" ? ".mp3,.m4a,audio/mpeg,audio/mp4" : "audio/*,.mp3,.wav,.m4a,.ogg,.opus,.webm,.aac,.flac"} />
               {progress !== undefined && <div className="mt-3">
                 <label htmlFor="audio-progress">Enviando áudio · {progress}%</label>
                 <progress id="audio-progress" className="w-full accent-red-500" max={100} value={progress} />
@@ -446,7 +444,7 @@ export function StudyEditor({ study, topics, taxonomy, series, uploadMode, priva
                 <div className="upload-area" key={kind}>
                   <label htmlFor={"attachment-" + kind}>{kind === "pdf" ? "Documento PDF" : "Documento Word (DOCX)"} <small>opcional · até 10 MB</small></label>
                   <input type="file" id={"attachment-" + kind} name={kind} accept={"." + kind}
-                    disabled={saving || uploadMode !== "local" && !privateUploads} />
+                    disabled={saving || uploadMode === "unavailable"} />
                   {study?.attachments[kind] && <p className="mt-1 break-words text-xs text-muted">Arquivo atual: {study.attachments[kind].name}</p>}
                 </div>
               ))}

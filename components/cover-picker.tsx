@@ -5,14 +5,15 @@ import { Check, ImagePlus, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { coverImage, coverPreset, coverPresets } from "../lib/cover-options";
 
-export function CoverPicker({ current, disabled, canUpload }: {
+export function CoverPicker({ current, disabled, canUpload, onChange }: {
   current?: string | null;
   disabled: boolean;
   canUpload: boolean;
+  onChange: () => void;
 }) {
   const preset = coverPreset(current);
   const fileInput = useRef<HTMLInputElement>(null);
-  const [choice, setChoice] = useState<string>(preset?.id ?? (current ? "keep" : "none"));
+  const [choice, setChoiceValue] = useState<string>(preset?.id ?? (current ? "keep" : "none"));
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<string>();
   useEffect(() => {
@@ -23,6 +24,12 @@ export function CoverPicker({ current, disabled, canUpload }: {
   }, [file]);
 
   const currentImage = current && !preset ? coverImage(current) : null;
+
+  function setChoice(value: string) {
+    if (choice === value) return;
+    setChoiceValue(value);
+    onChange();
+  }
 
   function clearSelectedFile() {
     setFile(null);

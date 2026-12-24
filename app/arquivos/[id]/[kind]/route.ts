@@ -1,7 +1,6 @@
 import mammoth from "mammoth";
 import { isAdmin } from "../../../../lib/admin";
-import { privateBlobPath } from "../../../../lib/attachment-formats";
-import { fetchPrivateUpload, readLocalAttachment } from "../../../../lib/private-files";
+import { readLocalAttachment } from "../../../../lib/private-files";
 import { fetchR2Object, headR2Object, r2Configured, signR2ReadUrl } from "../../../../lib/r2";
 import { r2ObjectKey } from "../../../../lib/r2-ref";
 import { getStudyFiles } from "../../../../lib/studies";
@@ -47,15 +46,15 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
       }
     }
 
-    const source = r2Key
-      ? await fetchR2Object(r2Key)
-      : privateBlobPath(reference)
-        ? await fetchPrivateUpload(reference, kind === "docx" ? null : request.headers.get("range"))
-        : null;
-    if (r2Key && !source) return missing();
-
     if (kind === "docx") {
-      const bytes = source ? Buffer.from(await source.arrayBuffer()) : await readLocalAttachment(reference);
+      let bytes: Buffer | null;
+      if (r2Key) {
+        const source = await fetchR2Object(r2Key);
+        if (!source) return missing();
+        bytes = Buffer.from(await source.arrayBuffer());
+      } else {
+        bytes = await readLocalAttachment(reference);
+      }
       if (!bytes) return missing();
       const { value } = await mammoth.convertToHtml({ buffer: bytes }, { externalFileAccess: false });
       return new Response(`<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Documento Word</title><style>
@@ -66,16 +65,6 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
       } });
     }
 
-    if (source) {
-      const headers = new Headers(responseHeaders);
-      for (const name of ["content-type", "content-length", "accept-ranges", "content-range"]) {
-        const value = source.headers.get(name);
-        if (value) headers.set(name, value);
-      }
-      if (kind === "pdf") headers.set("Content-Disposition", "inline");
-      if (request.method === "HEAD") await source.body?.cancel();
-      return new Response(request.method === "HEAD" ? null : source.body, { status: source.status, headers });
-    }
     if (kind !== "pdf") return missing();
     const bytes = await readLocalAttachment(reference);
     return bytes ? new Response(request.method === "HEAD" ? null : new Uint8Array(bytes), { headers: {

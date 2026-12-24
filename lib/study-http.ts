@@ -1,9 +1,9 @@
 import { removeAudio, storeAudio } from "./audio";
 import { createStudy, updateStudy, type StudyChange } from "./studies";
-import { audioMode, removeStoredAudio, verifyBlob } from "./stored-audio";
+import { audioMode, removeStoredAudio } from "./stored-audio";
 import { InputError, readStudyDocument } from "./study-input";
 import { coverPreset } from "./cover-options";
-import { removeCover, storeCover, verifyCoverBlob } from "./stored-cover";
+import { removeCover, storeCover } from "./stored-cover";
 import { attachmentKind } from "./attachment-formats";
 import { isPrivateUploadReference, removeAttachment, storeAttachment, verifyPrivateUpload } from "./private-files";
 import { isCloudUploadReference, removeUnreferencedCloudUpload } from "./cloud-cleanup";
@@ -84,7 +84,6 @@ export async function saveStudy(request: Request, id?: string) {
       const uploadedCover = field("uploadedCover");
       const file = data.get("coverFile");
       if (uploadedCover && isPrivateUploadReference(uploadedCover)) cover = await verifyPrivateUpload(uploadedCover, "cover");
-      else if (uploadedCover && published !== false) cover = await verifyCoverBlob(uploadedCover);
       else if (file instanceof File && file.size && audioMode() === "local") {
         localCover = await storeCover(file);
         cover = localCover;
@@ -101,10 +100,8 @@ export async function saveStudy(request: Request, id?: string) {
       if (uploaded || audioMode() !== "local") throw new InputError("Envie o áudio pelo armazenamento do painel.");
       localAudio = await storeAudio(file);
     }
-    if (uploaded && published === false && !isPrivateUploadReference(uploaded)) throw new InputError("Use o envio privado para salvar o áudio em um rascunho.");
-    const audio = uploaded
-      ? await (isPrivateUploadReference(uploaded) ? verifyPrivateUpload(uploaded, "audio") : verifyBlob(uploaded))
-      : localAudio;
+    if (uploaded && !isPrivateUploadReference(uploaded)) throw new InputError("Áudio enviado inválido.");
+    const audio = uploaded ? await verifyPrivateUpload(uploaded, "audio") : localAudio;
 
     change.cover = cover;
     change.audio = audio ?? (data.get("removeAudio") === "true" ? null : undefined);

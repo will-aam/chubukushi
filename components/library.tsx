@@ -32,14 +32,13 @@ function getRoute() {
   return { page: navigation.some((entry) => entry.id === page) || ["estudo", "colecao", "organizar"].includes(page) ? page : "biblioteca", id };
 }
 
-export function Library({ initialStudies, initialCollections = [], initialTaxonomy = [], loadError = false, canManage = false, uploadMode = "local", privateUploads = false }: {
+export function Library({ initialStudies, initialCollections = [], initialTaxonomy = [], loadError = false, canManage = false, uploadMode = "local" }: {
   initialStudies: Study[];
   initialCollections?: StudyCollection[];
   initialTaxonomy?: TaxonomyEntry[];
   loadError?: boolean;
   canManage?: boolean;
   uploadMode?: AudioMode;
-  privateUploads?: boolean;
 }) {
   const [studies, setStudies] = useState(initialStudies);
   const [collections, setCollections] = useState(initialCollections);
@@ -288,14 +287,19 @@ export function Library({ initialStudies, initialCollections = [], initialTaxono
                 playButton={(study, item) => playButton(study, false, item)} /> :
               route.page === "estudo" ? (
                 <article className={detail?.document ? "detail detail-reading" : "detail"}>
-                  <a href={"#" + returnPage} className="button secondary detail-back"><ArrowLeft size={16} />Voltar à coleção</a>
+                  <a href={"#" + returnPage} className="button secondary detail-back"><ArrowLeft size={16} />{returnPage.startsWith("colecao/") ? "Voltar à coleção" : returnPage === "organizar" ? "Voltar à organização" : "Voltar à biblioteca"}</a>
                   {detail ? <>
                     <header className="detail-header">
                       <div className="min-w-0">
                         <span className="topic">{!detail.published ? "Rascunho" : detail.category}{detail.subcategory && " · " + detail.subcategory}</span>
                         <h1>{detail.title}</h1>
                         {detail.summary && <p className="text-muted">{detail.summary}</p>}
-                        <div className="mt-5 flex flex-wrap gap-2">
+                        <div className="detail-actions mt-5 flex flex-wrap gap-2">
+                          {(detail.document || detail.notes) && <button type="button" className={"button " + (detail.audio ? "secondary" : "primary")} onClick={() => {
+                            const reader = document.getElementById("leitura-do-estudo");
+                            reader?.focus({ preventScroll: true });
+                            reader?.scrollIntoView({ block: "start" });
+                          }}><FileText size={16} />Ler estudo</button>}
                           {playButton(detail)}
                           {canManage && <>
                             <button type="button" className="button secondary" onClick={() => setEditing(detail)}><Pencil size={15} />Editar</button>
@@ -324,7 +328,7 @@ export function Library({ initialStudies, initialCollections = [], initialTaxono
                         ))}
                       </ul>
                     </section>}
-                    {detail.notes && <section className="mt-6 max-w-3xl pb-5"><h2 className="section-title mb-3">Anotações</h2><div className="whitespace-pre-wrap break-words text-base leading-relaxed text-muted">{detail.notes}</div></section>}
+                    {detail.notes && <section id={detail.document ? undefined : "leitura-do-estudo"} tabIndex={detail.document ? undefined : -1} className="study-notes mt-6 max-w-3xl pb-5"><h2 className="section-title mb-3">Anotações</h2><div className="whitespace-pre-wrap break-words text-base leading-relaxed text-muted">{detail.notes}</div></section>}
                   </> : <div className="empty">Estudo não encontrado.</div>}
                 </article>
               ) : <>
@@ -347,7 +351,7 @@ export function Library({ initialStudies, initialCollections = [], initialTaxono
                 <section aria-labelledby="collection-heading">
                   <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                     <h2 className="section-title" id="collection-heading">{query ? "Resultados da busca" : featuredOnly ? "Explorar biblioteca" : activePage.id === "biblioteca" ? "Estudos recentes" : "Coleção"}</h2>
-                    {!featuredOnly && <span aria-live="polite" className="text-xs text-muted">{visible.length} {visible.length === 1 ? "estudo" : "estudos"}</span>}
+                    {!featuredOnly && <span aria-live="polite" className="text-xs text-muted">{featured ? collection.length : visible.length} {(featured ? collection.length : visible.length) === 1 ? "estudo" : "estudos"}{featured ? " na biblioteca" : ""}</span>}
                   </div>
                   {filters.length > 0 && <div className="mb-3 flex flex-wrap gap-2" role="group" aria-label="Filtrar por categoria">
                     {["", ...filters].map((name) => <button type="button" key={name} className="chip" aria-pressed={topic === name} onClick={() => { setTopic(name); setSubtopic(""); }}>{name || "Todas as categorias"}</button>)}
@@ -355,7 +359,7 @@ export function Library({ initialStudies, initialCollections = [], initialTaxono
                   {subfilters.length > 0 && <div className="mb-4 flex flex-wrap gap-2" role="group" aria-label="Filtrar por subcategoria">
                     {["", ...subfilters].map((name) => <button type="button" key={name} className="chip" aria-pressed={subtopic === name} onClick={() => setSubtopic(name)}>{name || "Todas as subcategorias"}</button>)}
                   </div>}
-                  {visible.length ? <div className="study-grid">
+                  {visible.length ? <div className={"study-grid" + (visible.length === 1 ? " study-grid-single" : "")}>
                     {visible.map((study) => <article key={study.id} className="card">
                       <div className="card-media"><Cover study={study} />{playButton(study, true)}</div>
                       <div className="card-body">
@@ -385,7 +389,7 @@ export function Library({ initialStudies, initialCollections = [], initialTaxono
         queueTitle={queue?.title} onError={() => notify("Não foi possível reproduzir este áudio.")} />
       {canManage && editing !== undefined && <StudyEditor study={editing || undefined} topics={topics} taxonomy={taxonomy}
         series={collections.filter((item) => item.kind === "series")}
-        uploadMode={uploadMode} privateUploads={privateUploads} onClose={() => setEditing(undefined)} onSave={save} />}
+        uploadMode={uploadMode} onClose={() => setEditing(undefined)} onSave={save} />}
       {canManage && collectionEditing !== undefined && <CollectionEditor collection={collectionEditing || undefined}
         studies={publishedStudies} onClose={() => setCollectionEditing(undefined)} onSave={saveCollection} onDelete={removeCollection} />}
       {notice && <div className="toast" role="status">{notice}</div>}
