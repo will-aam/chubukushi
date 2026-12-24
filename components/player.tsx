@@ -13,6 +13,15 @@ import { Cover, studyLink } from "./cover";
 
 const speeds = [1, 1.25, 1.5, 2, .75];
 
+function applyPlaybackRate(audio: HTMLAudioElement, rate: number) {
+  audio.playbackRate = rate;
+  audio.defaultPlaybackRate = rate;
+}
+
+function seekAudio(audio: HTMLAudioElement, time: number) {
+  audio.currentTime = time;
+}
+
 function syncPositionState(audio?: HTMLAudioElement | null) {
   if (typeof navigator === "undefined" || !("mediaSession" in navigator) || !audio) return;
   if (!Number.isFinite(audio.duration) || audio.duration <= 0) return;
@@ -40,14 +49,19 @@ export function Player({ player, track, queueSize, queueTitle, onPlaying, onStep
 }) {
   const [speed, setSpeed] = useState(1);
   const [expanded, setExpanded] = useState(false);
-  const [audioRevision, setAudioRevision] = useState(0);
+  const trackKey = `${track?.id ?? ""}:${track?.audio ?? ""}`;
+  const [refreshState, setRefreshState] = useState({ key: "", revision: 0 });
+  const audioRevision = refreshState.key === trackKey ? refreshState.revision : 0;
   const pendingSeekRef = useRef<number | null>(null);
   const resumeAfterRefreshRef = useRef(false);
   const retryCountRef = useRef(0);
   const failedAtRevisionRef = useRef<number | null>(null);
   const wasPlayingRef = useRef(false);
   const speedRef = useRef(speed);
-  speedRef.current = speed;
+
+  useEffect(() => {
+    speedRef.current = speed;
+  }, [speed]);
 
   const speedLabel = speed.toLocaleString("pt-BR") + "×";
   const audioSrc = track?.audio
@@ -67,7 +81,6 @@ export function Player({ player, track, queueSize, queueTitle, onPlaying, onStep
 
   // Reset refresh state and queue saved playback position whenever the track changes.
   useEffect(() => {
-    setAudioRevision(0);
     retryCountRef.current = 0;
     failedAtRevisionRef.current = null;
     resumeAfterRefreshRef.current = false;
@@ -91,15 +104,19 @@ export function Player({ player, track, queueSize, queueTitle, onPlaying, onStep
   }, [saveCurrentProgress]);
 
   // Update OS / lock-screen Media Session metadata.
+  const trackId = track?.id;
+  const trackTitle = track?.title;
+  const trackCategory = track?.category;
+  const trackCover = track?.cover;
   useEffect(() => {
     if (typeof navigator === "undefined" || !("mediaSession" in navigator) || typeof MediaMetadata === "undefined") return;
-    if (!track) {
+    if (!trackId || !trackTitle) {
       navigator.mediaSession.metadata = null;
       navigator.mediaSession.playbackState = "none";
       return;
     }
     const artwork: MediaImage[] = [];
-    const cover = coverImage(track.cover);
+    const cover = coverImage(trackCover);
     if (cover) {
       try {
         artwork.push({ src: new URL(cover, window.location.origin).href });
@@ -110,12 +127,12 @@ export function Player({ player, track, queueSize, queueTitle, onPlaying, onStep
       { src: new URL(withPwaVersion("/android-chrome-512x512.png"), window.location.origin).href, sizes: "512x512", type: "image/png" },
     );
     navigator.mediaSession.metadata = new MediaMetadata({
-      title: track.title,
-      artist: queueTitle || track.category || "Chubukushi",
+      title: trackTitle,
+      artist: queueTitle || trackCategory || "Chubukushi",
       album: "Chubukushi",
       artwork,
     });
-  }, [track?.id, track?.title, track?.category, track?.cover, queueTitle]);
+  }, [trackId, trackTitle, trackCategory, trackCover, queueTitle]);
 
   // Wire OS / lock-screen Media Session controls.
   useEffect(() => {
@@ -141,7 +158,7 @@ export function Player({ player, track, queueSize, queueTitle, onPlaying, onStep
       const audio = player.current?.audio.current;
       if (!audio) return;
       const offset = details.seekOffset ?? 15;
-      audio.currentTime = Math.max(0, audio.currentTime - offset);
+      seekAudio(audio, Math.max(0, audio.currentTime - offset));
       syncPositionState(audio);
       saveCurrentProgress(audio);
     });
@@ -150,7 +167,7 @@ export function Player({ player, track, queueSize, queueTitle, onPlaying, onStep
       if (!audio) return;
       const offset = details.seekOffset ?? 15;
       const limit = Number.isFinite(audio.duration) ? audio.duration : audio.currentTime + offset;
-      audio.currentTime = Math.min(limit, audio.currentTime + offset);
+      seekAudio(audio, Math.min(limit, audio.currentTime + offset));
       syncPositionState(audio);
       saveCurrentProgress(audio);
     });
@@ -158,7 +175,7 @@ export function Player({ player, track, queueSize, queueTitle, onPlaying, onStep
       const audio = player.current?.audio.current;
       if (!audio || typeof details.seekTime !== "number" || !Number.isFinite(details.seekTime)) return;
       const limit = Number.isFinite(audio.duration) ? audio.duration : details.seekTime;
-      audio.currentTime = Math.min(Math.max(0, details.seekTime), limit);
+      seekAudio(audio, Math.min(Math.max(0, details.seekTime), limit));
       syncPositionState(audio);
       saveCurrentProgress(audio);
     });
@@ -174,7 +191,7 @@ export function Player({ player, track, queueSize, queueTitle, onPlaying, onStep
     setSpeed(next);
     const audio = player.current?.audio.current;
     if (audio) {
-      audio.playbackRate = audio.defaultPlaybackRate = next;
+      applyPlaybackRate(audio, next);
       syncPositionState(audio);
     }
   }
@@ -195,7 +212,7 @@ export function Player({ player, track, queueSize, queueTitle, onPlaying, onStep
         : readAudioProgress(track.id);
       pendingSeekRef.current = current > 0 ? current : null;
       resumeAfterRefreshRef.current = shouldResume || wasPlayingRef.current;
-      setAudioRevision((rev) => rev + 1);
+      setRefreshState((prev) => ({ key: trackKey, revision: prev.key === trackKey ? prev.revision + 1 : 1 }));
       return;
     }
 
@@ -238,12 +255,12 @@ export function Player({ player, track, queueSize, queueTitle, onPlaying, onStep
           onLoadedMetaData={() => {
             const audio = player.current?.audio.current;
             if (!audio) return;
-            audio.playbackRate = audio.defaultPlaybackRate = speedRef.current;
+            applyPlaybackRate(audio, speedRef.current);
             if (pendingSeekRef.current !== null && pendingSeekRef.current > 0) {
               const target = Number.isFinite(audio.duration) && audio.duration > 1
                 ? Math.min(pendingSeekRef.current, audio.duration - 1)
                 : pendingSeekRef.current;
-              audio.currentTime = Math.max(0, target);
+              seekAudio(audio, Math.max(0, target));
               pendingSeekRef.current = null;
             }
             syncPositionState(audio);

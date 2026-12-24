@@ -28,6 +28,10 @@ export const navigation = [
 
 type LibraryRoute = { page: string; id?: string };
 
+function resetAudioElementTime(audio: HTMLAudioElement) {
+  audio.currentTime = 0;
+}
+
 function parseHash(): LibraryRoute {
   if (typeof location === "undefined") return { page: "biblioteca" };
   const [page, id] = location.hash.slice(1).split("/");
@@ -170,12 +174,17 @@ export function LibraryShell({
   }, [pathname, router]);
 
   useEffect(() => {
-    const savedTrack = readLastTrackId();
-    if (savedTrack && initialStudies.some((study) => study.id === savedTrack && study.audio)) {
-      setTrackId(savedTrack);
-    }
-    trackRestoredRef.current = true;
+    let active = true;
+    Promise.resolve().then(() => {
+      if (!active) return;
+      const savedTrack = readLastTrackId();
+      if (savedTrack && initialStudies.some((study) => study.id === savedTrack && study.audio)) {
+        setTrackId(savedTrack);
+      }
+      trackRestoredRef.current = true;
+    });
     return () => {
+      active = false;
       if (timer.current) clearTimeout(timer.current);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -238,7 +247,7 @@ export function LibraryShell({
   function playCollection(first: Study, collection: StudyCollection) {
     setQueueId(collection.id);
     const audio = player.current?.audio.current;
-    if (audio && trackId === first.id) audio.currentTime = 0;
+    if (audio && trackId === first.id) resetAudioElementTime(audio);
     startTrack(first);
   }
 

@@ -22,6 +22,7 @@ export function CoverPicker({ current, disabled, canUpload, onChange, onFileChan
 }) {
   const preset = coverPreset(current);
   const fileInput = useRef<HTMLInputElement>(null);
+  const previewUrlRef = useRef<string | null>(null);
   const selectionIdRef = useRef(0);
   const [choice, setChoiceValue] = useState<string>(preset?.id ?? (current ? "keep" : "none"));
   const [file, setFile] = useState<File | null>(null);
@@ -30,11 +31,13 @@ export function CoverPicker({ current, disabled, canUpload, onChange, onFileChan
   const [compressionInfo, setCompressionInfo] = useState<CompressionInfo | null>(null);
 
   useEffect(() => {
-    if (!file) return;
-    const url = URL.createObjectURL(file);
-    setPreview(url);
-    return () => URL.revokeObjectURL(url);
-  }, [file]);
+    return () => {
+      if (previewUrlRef.current) {
+        URL.revokeObjectURL(previewUrlRef.current);
+        previewUrlRef.current = null;
+      }
+    };
+  }, []);
 
   const currentImage = current && !preset ? coverImage(current) : null;
 
@@ -46,6 +49,10 @@ export function CoverPicker({ current, disabled, canUpload, onChange, onFileChan
 
   function clearSelectedFile() {
     selectionIdRef.current += 1;
+    if (previewUrlRef.current) {
+      URL.revokeObjectURL(previewUrlRef.current);
+      previewUrlRef.current = null;
+    }
     setFile(null);
     setPreview(undefined);
     setCompressionInfo(null);
@@ -79,7 +86,14 @@ export function CoverPicker({ current, disabled, canUpload, onChange, onFileChan
       const result = await compressCoverImage(next);
       if (selectionIdRef.current !== selectionId) return;
 
+      if (previewUrlRef.current) {
+        URL.revokeObjectURL(previewUrlRef.current);
+      }
+      const nextUrl = URL.createObjectURL(result.file);
+      previewUrlRef.current = nextUrl;
+
       setFile(result.file);
+      setPreview(nextUrl);
       setCompressionInfo({
         originalSize: result.originalSize,
         compressedSize: result.compressedSize,

@@ -27,7 +27,7 @@ export function StudyDetail({ studyId, initialStudy }: {
     removeStudy,
     syncFullStudy,
   } = useLibrary();
-  const [loadingNotes, setLoadingNotes] = useState(false);
+  const [failedNotesId, setFailedNotesId] = useState<string | null>(null);
 
   useEffect(() => {
     if (initialStudy) {
@@ -44,14 +44,16 @@ export function StudyDetail({ studyId, initialStudy }: {
         : contextStudy)
       : initialStudy;
 
+  const detailId = detail?.id;
+  const detailHasNotes = Boolean(detail?.hasNotes);
+  const detailNotesLoaded = Boolean(detail?.notesLoaded);
+  const needsNotes = Boolean(detailId && detailHasNotes && !detailNotesLoaded);
+  const loadingNotes = needsNotes && failedNotesId !== detailId;
+
   useEffect(() => {
-    if (!detail || !detail.hasNotes || detail.notesLoaded) {
-      setLoadingNotes(false);
-      return;
-    }
+    if (!needsNotes || !detailId) return;
     const controller = new AbortController();
-    setLoadingNotes(true);
-    fetch("/api/studies/" + encodeURIComponent(detail.id), {
+    fetch("/api/studies/" + encodeURIComponent(detailId), {
       cache: "no-store",
       signal: controller.signal,
     })
@@ -62,12 +64,11 @@ export function StudyDetail({ studyId, initialStudy }: {
       .then((fullStudy) => {
         syncFullStudy({ ...fullStudy, notesLoaded: true });
       })
-      .catch(() => {})
-      .finally(() => {
-        if (!controller.signal.aborted) setLoadingNotes(false);
+      .catch(() => {
+        if (!controller.signal.aborted) setFailedNotesId(detailId);
       });
     return () => controller.abort();
-  }, [detail?.id, detail?.hasNotes, detail?.notesLoaded, syncFullStudy]);
+  }, [detailId, needsNotes, syncFullStudy]);
 
   const backParts = returnPage.split("/");
   const backLabel = returnPage.startsWith("colecao/")

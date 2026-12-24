@@ -1,11 +1,13 @@
 "use client";
 
 import { ArrowUpRight, Maximize2 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+
+const emptySubscribe = () => () => {};
 
 export function DocumentReader({ url, title }: { url: string; title: string }) {
   const frame = useRef<HTMLIFrameElement>(null);
-  const [ready, setReady] = useState(false);
+  const ready = useSyncExternalStore(emptySubscribe, () => true, () => false);
   const [height, setHeight] = useState<number>();
   const [loaded, setLoaded] = useState(false);
 
@@ -25,7 +27,6 @@ export function DocumentReader({ url, title }: { url: string; title: string }) {
       }
     }
     window.addEventListener("message", receive);
-    setReady(true);
     return () => window.removeEventListener("message", receive);
   }, []);
 

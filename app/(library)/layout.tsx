@@ -9,6 +9,13 @@ import { listTaxonomy } from "../../lib/taxonomy";
 export const dynamic = "force-dynamic";
 
 export default async function LibraryLayout({ children }: { children: ReactNode }) {
+  let loaded: {
+    canManage: boolean;
+    initialStudies: Awaited<ReturnType<typeof listStudies>>;
+    initialCollections: Awaited<ReturnType<typeof listCollections>>;
+    initialTaxonomy: Awaited<ReturnType<typeof listTaxonomy>>;
+  } | null = null;
+
   try {
     const canManage = await isAdmin();
     const [initialStudies, initialCollections, initialTaxonomy] = await Promise.all([
@@ -16,23 +23,29 @@ export default async function LibraryLayout({ children }: { children: ReactNode 
       listCollections(),
       canManage ? listTaxonomy() : [],
     ]);
-    return (
-      <LibraryShell
-        key={canManage ? "admin" : "public"}
-        initialStudies={initialStudies}
-        initialCollections={initialCollections}
-        initialTaxonomy={initialTaxonomy}
-        canManage={canManage}
-        uploadMode={audioMode()}
-      >
-        {children}
-      </LibraryShell>
-    );
+    loaded = { canManage, initialStudies, initialCollections, initialTaxonomy };
   } catch {
+    loaded = null;
+  }
+
+  if (!loaded) {
     return (
       <LibraryShell initialStudies={[]} loadError>
         {children}
       </LibraryShell>
     );
   }
+
+  return (
+    <LibraryShell
+      key={loaded.canManage ? "admin" : "public"}
+      initialStudies={loaded.initialStudies}
+      initialCollections={loaded.initialCollections}
+      initialTaxonomy={loaded.initialTaxonomy}
+      canManage={loaded.canManage}
+      uploadMode={audioMode()}
+    >
+      {children}
+    </LibraryShell>
+  );
 }

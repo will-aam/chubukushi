@@ -63,18 +63,19 @@ export function StudyEditor({ study, topics, taxonomy, series, uploadMode, onClo
   useEffect(() => {
     dialog.current?.showModal();
     if (window.matchMedia("(pointer: fine)").matches) title.current?.focus();
+    const uploadedMap = uploaded.current;
     const onPageHide = () => {
-      if (!savedRef.current && uploaded.current.size > 0) {
-        cleanupCloudRefs([...uploaded.current.values()]);
-        uploaded.current.clear();
+      if (!savedRef.current && uploadedMap.size > 0) {
+        cleanupCloudRefs([...uploadedMap.values()]);
+        uploadedMap.clear();
       }
     };
     window.addEventListener("pagehide", onPageHide);
     return () => {
       window.removeEventListener("pagehide", onPageHide);
-      if (!savedRef.current && uploaded.current.size > 0) {
-        cleanupCloudRefs([...uploaded.current.values()]);
-        uploaded.current.clear();
+      if (!savedRef.current && uploadedMap.size > 0) {
+        cleanupCloudRefs([...uploadedMap.values()]);
+        uploadedMap.clear();
       }
     };
   }, []);
