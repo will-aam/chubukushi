@@ -77,7 +77,7 @@ export function StudyEditor({ study, topics, uploadMode, onClose, onSave }: {
     if (saving) return;
     const form = event.currentTarget;
     const data = new FormData(form);
-    for (const [name, message] of [["title", "Informe o título do estudo."], ["category", "Informe o tópico do estudo."]]) {
+    for (const [name, message] of [["title", "Informe o título do estudo."], ["category", "Informe a categoria do estudo."]]) {
       const input = form.elements.namedItem(name);
       if (input instanceof HTMLInputElement && (!input.value.trim() || !input.validity.valid)) {
         showFieldError("content", message, input);
@@ -194,8 +194,12 @@ export function StudyEditor({ study, topics, uploadMode, onClose, onSave }: {
           <div role="tabpanel" id="editor-panel-content" aria-labelledby="editor-tab-content" hidden={activeTab !== "content"}>
             <div className="grid gap-x-3 sm:grid-cols-[1.4fr_1fr]">
               <label>Título<input ref={title} name="title" defaultValue={study?.title} required maxLength={120} placeholder="O que você estudou?" /></label>
-              <label>Tópico<input name="category" defaultValue={study?.category} required maxLength={40} list="study-topics" placeholder="Ex. Tecnologia" /></label>
+              <label>Categoria<input name="category" defaultValue={study?.category} required maxLength={40} list="study-topics" placeholder="Ex. História do Brasil" /></label>
               <datalist id="study-topics">{topics.map((topic) => <option key={topic} value={topic} />)}</datalist>
+            </div>
+            <div className="grid gap-x-3 sm:grid-cols-2">
+              <label>Subcategoria <small>opcional</small><input name="subcategory" defaultValue={study?.subcategory} maxLength={60} placeholder="Ex. República" /></label>
+              <label>Tags <small>separadas por vírgula</small><input name="tags" defaultValue={study?.tags.join(", ")} maxLength={512} placeholder="Ex. Brizola, CIEPs" /></label>
             </div>
             <label>Resumo <small>opcional</small><input name="summary" defaultValue={study?.summary} maxLength={260} placeholder="Uma frase sobre o estudo" /></label>
             <label>Anotações<textarea name="notes" defaultValue={study?.notes} required={!study?.document && !documentSelected} maxLength={30000} rows={4} placeholder="Escreva aqui o que você aprendeu…" /></label>

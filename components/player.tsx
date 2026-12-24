@@ -9,10 +9,11 @@ import { Cover, studyLink } from "./cover";
 
 const speeds = [1, 1.25, 1.5, 2, .75];
 
-export function Player({ player, track, queueSize, onPlaying, onStep, onError }: {
+export function Player({ player, track, queueSize, queueTitle, onPlaying, onStep, onError }: {
   player: RefObject<AudioPlayer | null>;
   track?: Study;
   queueSize: number;
+  queueTitle?: string;
   onPlaying: (playing: boolean) => void;
   onStep: (direction: number, wrap?: boolean) => void;
   onError: () => void;
@@ -32,7 +33,7 @@ export function Player({ player, track, queueSize, onPlaying, onStep, onError }:
         <a href={track ? studyLink(track) : "#biblioteca"} className="now-cover" aria-label={track ? "Ler anotações de " + track.title : "Ir à biblioteca"}><Cover study={track} /></a>
         <div className="min-w-0">
           <a href={track ? studyLink(track) : "#biblioteca"} className="block truncate text-xs font-extrabold hover:underline">{track?.title || "Selecione um resumo"}</a>
-          <span className="block truncate text-[11px] text-muted">{track?.category || "Seu player de estudos"}</span>
+          <span className="block truncate text-[11px] text-muted">{queueTitle || track?.category || "Seu player de estudos"}</span>
         </div>
       </div>
       <AudioPlayer ref={player} src={track?.audio || undefined} preload="metadata" volume={0.8}

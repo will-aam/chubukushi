@@ -16,10 +16,25 @@ export async function saveStudy(request: Request, id?: string) {
       const value = data.get(name);
       return typeof value === "string" ? value.trim() : "";
     }
-    const fields = { title: field("title"), category: field("category"), summary: field("summary"), notes: field("notes") };
+    const subcategory = field("subcategory");
+    const seen = new Set<string>();
+    const tags = field("tags").split(/[,\n]/).map((tag) => tag.trim()).filter((tag) => {
+      const key = tag.toLocaleLowerCase("pt-BR");
+      if (!key || seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+    const fields = {
+      title: field("title"), category: field("category"), summary: field("summary"), notes: field("notes"),
+      subcategory: data.has("subcategory") ? subcategory : undefined,
+      tags: data.has("tags") ? tags.join("\n") : undefined,
+    };
     if (!fields.title || !fields.category || fields.title.length > 120 || fields.category.length > 40
       || fields.summary.length > 260 || fields.notes.length > 30000) {
       throw new InputError("Preencha título, tópico e anotações dentro dos limites do formulário.");
+    }
+    if (subcategory.length > 60 || tags.length > 12 || tags.some((tag) => tag.length > 40)) {
+      throw new InputError("Use até 60 caracteres na subcategoria e até 12 tags de no máximo 40 caracteres cada.");
     }
     const document = data.get("document");
     const html = document instanceof File && (document.name || document.size) ? await readStudyDocument(document) : undefined;

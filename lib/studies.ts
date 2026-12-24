@@ -18,10 +18,10 @@ const publishedAudio = new Map([
 ]);
 
 function present(row: LocalStudy | RemoteStudy): Study {
-  const { id, title, category, summary, notes, audio, cover, date } = row;
+  const { id, title, category, subcategory, tags, summary, notes, audio, cover, date } = row;
   const hasDocument = "document" in row ? row.document : row.hasDocument;
   return {
-    id, title, category, summary, notes, cover,
+    id, title, category, subcategory, tags: tags ? tags.split("\n") : [], summary, notes, cover,
     date: typeof date === "string" ? date : date.toISOString(),
     audio: audio ? publishedAudio.get(audio) ?? (audioBlobPath(audio) ? audio : "/audio/" + encodeURIComponent(audio)) : null,
     document: hasDocument ? "/documentos/" + encodeURIComponent(id) : null,
@@ -49,18 +49,20 @@ export async function createStudy(fields: StudyFields, audio: string | null, htm
     }));
   }
   const date = new Date().toISOString();
+  const subcategory = fields.subcategory ?? "";
+  const tags = fields.tags ?? "";
   const db = sqlite();
   db.exec("BEGIN IMMEDIATE");
   try {
-    db.prepare("INSERT INTO studies (id, title, category, summary, notes, audio, date, cover) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
-      .run(id, fields.title, fields.category, fields.summary, fields.notes, audio, date, cover);
+    db.prepare("INSERT INTO studies (id, title, category, subcategory, tags, summary, notes, audio, date, cover) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+      .run(id, fields.title, fields.category, subcategory, tags, fields.summary, fields.notes, audio, date, cover);
     if (html) db.prepare("INSERT INTO study_documents (study_id, html) VALUES (?, ?)").run(id, html);
     db.exec("COMMIT");
   } catch (error) {
     db.exec("ROLLBACK");
     throw error;
   }
-  return present({ id, ...fields, audio, cover, date, hasDocument: html ? 1 : 0 });
+  return present({ id, ...fields, subcategory, tags, audio, cover, date, hasDocument: html ? 1 : 0 });
 }
 
 export async function updateStudy(id: string, fields: StudyFields, audio: string | null | undefined, html?: string, cover?: string | null) {
@@ -95,15 +97,17 @@ export async function updateStudy(id: string, fields: StudyFields, audio: string
     if (!fields.notes && !html && !existing.hasDocument) throw new InputError(notesRequired);
     const nextAudio = audio === undefined ? existing.audio : audio;
     const nextCover = cover === undefined ? existing.cover : cover;
-    db.prepare("UPDATE studies SET title = ?, category = ?, summary = ?, notes = ?, audio = ?, cover = ? WHERE id = ?")
-      .run(fields.title, fields.category, fields.summary, fields.notes, nextAudio, nextCover, id);
+    const subcategory = fields.subcategory ?? existing.subcategory;
+    const tags = fields.tags ?? existing.tags;
+    db.prepare("UPDATE studies SET title = ?, category = ?, subcategory = ?, tags = ?, summary = ?, notes = ?, audio = ?, cover = ? WHERE id = ?")
+      .run(fields.title, fields.category, subcategory, tags, fields.summary, fields.notes, nextAudio, nextCover, id);
     if (html) db.prepare(`
       INSERT INTO study_documents (study_id, html) VALUES (?, ?)
       ON CONFLICT(study_id) DO UPDATE SET html = excluded.html
     `).run(id, html);
     db.exec("COMMIT");
     return {
-      study: present({ ...existing, ...fields, audio: nextAudio, cover: nextCover, hasDocument: html ? 1 : existing.hasDocument }),
+      study: present({ ...existing, ...fields, subcategory, tags, audio: nextAudio, cover: nextCover, hasDocument: html ? 1 : existing.hasDocument }),
       obsoleteAudio: existing.audio === nextAudio ? null : existing.audio,
       obsoleteCover: existing.cover === nextCover ? null : existing.cover,
     };

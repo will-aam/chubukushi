@@ -11,14 +11,43 @@ model Study {
   id        String         @id
   title     String
   category  String
+  subcategory String       @default("")
+  tags        String       @default("")
   summary   String
   notes     String
   audio     String?
   cover     String?
   date      DateTime       @default(now())
   document  StudyDocument?
+  collections CollectionEntry[]
 
   @@index([date])
+}
+
+enum CollectionKind {
+  series
+  playlist
+}
+
+model CuratedCollection {
+  id          String            @id
+  title       String
+  description String
+  kind        CollectionKind
+  createdAt   DateTime          @default(now())
+  entries     CollectionEntry[]
+}
+
+model CollectionEntry {
+  collectionId String
+  studyId      String
+  position     Int
+  collection   CuratedCollection @relation(fields: [collectionId], references: [id], onDelete: Cascade)
+  study        Study             @relation(fields: [studyId], references: [id], onDelete: Cascade)
+
+  @@id([collectionId, studyId])
+  @@unique([collectionId, position])
+  @@index([studyId])
 }
 
 model StudyDocument {

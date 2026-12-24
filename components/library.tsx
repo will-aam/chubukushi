@@ -4,48 +4,53 @@ import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 import type AudioPlayer from "react-h5-audio-player";
 import {
-  ArrowLeft, AudioLines, Bookmark, Disc3, FileText, Headphones,
-  LibraryBig, Pause, Pencil, Play, Plus, Search, Trash2,
+  ArrowLeft, AudioLines, Disc3, FileText, Headphones,
+  LibraryBig, ListMusic, Pause, Pencil, Play, Plus, Search, Trash2,
 } from "lucide-react";
-import type { Study } from "../lib/types";
+import type { Study, StudyCollection } from "../lib/types";
 import type { AudioMode } from "../lib/audio-formats";
 import { Cover, studyLink } from "./cover";
 import { DocumentReader } from "./document-reader";
 import { Player } from "./player";
 import { StudyEditor } from "./study-editor";
+import { CollectionEditor } from "./collection-editor";
+import { CollectionGrid, CollectionView, collectionLink, collectionStudies } from "./collection-view";
 import { leave } from "../app/admin/actions";
 
 const navigation = [
   { id: "biblioteca", label: "Biblioteca", icon: LibraryBig, heading: "Biblioteca de estudos", description: "Suas anotações e resumos em áudio, em um só lugar." },
   { id: "audios", label: "Resumos em áudio", icon: Headphones, heading: "Resumos em áudio", description: "Ouça seus estudos enquanto navega pela biblioteca." },
-  { id: "salvos", label: "Salvos", icon: Bookmark, heading: "Estudos salvos", description: "Volte às anotações e aos áudios que você marcou." },
+  { id: "colecoes", label: "Séries e playlists", icon: ListMusic, heading: "Séries e playlists", description: "" },
 ] as const;
 
 const dateFormat = new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "short", timeZone: "America/Sao_Paulo" });
-const savedKey = "estudo-em-faixa-salvos";
 const normalize = (text: string) => text.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLocaleLowerCase("pt-BR");
 
 function getRoute() {
   const [page, id] = location.hash.slice(1).split("/");
-  return { page: navigation.some((entry) => entry.id === page) || page === "estudo" ? page : "biblioteca", id };
+  return { page: navigation.some((entry) => entry.id === page) || page === "estudo" || page === "colecao" ? page : "biblioteca", id };
 }
 
-export function Library({ initialStudies, loadError = false, canManage = false, uploadMode = "local" }: {
+export function Library({ initialStudies, initialCollections = [], loadError = false, canManage = false, uploadMode = "local" }: {
   initialStudies: Study[];
+  initialCollections?: StudyCollection[];
   loadError?: boolean;
   canManage?: boolean;
   uploadMode?: AudioMode;
 }) {
   const [studies, setStudies] = useState(initialStudies);
+  const [collections, setCollections] = useState(initialCollections);
   const [route, setRoute] = useState<{ page: string; id?: string }>({ page: "biblioteca" });
   const [returnPage, setReturnPage] = useState("biblioteca");
   const [search, setSearch] = useState("");
   const [topic, setTopic] = useState("");
-  const [saved, setSaved] = useState<Set<string>>(new Set());
+  const [subtopic, setSubtopic] = useState("");
   const [trackId, setTrackId] = useState(() => (initialStudies.find((study) => study.document && study.audio)
     || initialStudies.find((study) => study.audio))?.id);
   const [playing, setPlaying] = useState(false);
+  const [queueId, setQueueId] = useState<string>();
   const [editing, setEditing] = useState<Study | null | undefined>();
+  const [collectionEditing, setCollectionEditing] = useState<StudyCollection | null | undefined>();
   const [notice, setNotice] = useState("");
   const [readerRevision, setReaderRevision] = useState(0);
   const player = useRef<AudioPlayer>(null);
@@ -53,24 +58,23 @@ export function Library({ initialStudies, loadError = false, canManage = false, 
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const shouldPlay = useRef(false);
   const track = studies.find((study) => study.id === trackId && study.audio);
-  const audioStudies = studies.filter((study) => study.audio);
-  const activePage = navigation.find((entry) => entry.id === route.page) ?? navigation[0];
+  const queue = collections.find((item) => item.id === queueId);
+  const audioStudies = (queue ? collectionStudies(queue, studies) : studies).filter((study) => study.audio);
+  const activePage = navigation.find((entry) => entry.id === (route.page === "colecao" ? "colecoes" : route.page)) ?? navigation[0];
   const detail = route.page === "estudo" ? studies.find((study) => study.id === route.id) : undefined;
+  const publicCollections = collections.filter((item) => canManage || item.studyIds.some((id) => studies.some((study) => study.id === id)));
 
   useEffect(() => {
     function updateRoute() {
       const next = getRoute();
       setRoute(next);
-      if (next.page !== "estudo") setReturnPage(next.page);
+      if (next.page !== "estudo") setReturnPage(next.page === "colecao" && next.id ? "colecao/" + next.id : next.page);
       setTopic("");
+      setSubtopic("");
       window.scrollTo(0, 0);
     }
     updateRoute();
     window.addEventListener("hashchange", updateRoute);
-    try {
-      const list: unknown = JSON.parse(localStorage.getItem(savedKey) || "[]");
-      if (Array.isArray(list)) setSaved(new Set(list.filter((id): id is string => typeof id === "string")));
-    } catch {}
     return () => {
       window.removeEventListener("hashchange", updateRoute);
       if (timer.current) clearTimeout(timer.current);
@@ -79,20 +83,20 @@ export function Library({ initialStudies, loadError = false, canManage = false, 
 
   useEffect(() => {
     function shortcut(event: KeyboardEvent) {
-      if (event.key !== "/" || event.ctrlKey || event.metaKey || editing !== undefined
+      if (event.key !== "/" || event.ctrlKey || event.metaKey || editing !== undefined || collectionEditing !== undefined
         || (event.target instanceof Element && event.target.closest("input, textarea, [contenteditable]"))) return;
       event.preventDefault();
       input.current?.focus();
     }
     document.addEventListener("keydown", shortcut);
     return () => document.removeEventListener("keydown", shortcut);
-  }, [editing]);
+  }, [editing, collectionEditing]);
 
   useEffect(() => {
     if (!shouldPlay.current) return;
     shouldPlay.current = false;
     player.current?.playAudioPromise();
-  }, [track?.audio]);
+  }, [track?.audio, track?.id]);
 
   function notify(message: string) {
     setNotice(message);
@@ -100,7 +104,7 @@ export function Library({ initialStudies, loadError = false, canManage = false, 
     timer.current = setTimeout(() => setNotice(""), 3500);
   }
 
-  function playStudy(study: Study) {
+  function startTrack(study: Study) {
     if (!study.audio) return;
     if (trackId !== study.id) {
       shouldPlay.current = true;
@@ -108,8 +112,20 @@ export function Library({ initialStudies, loadError = false, canManage = false, 
       setTrackId(study.id);
       return;
     }
-    if (player.current?.isPlaying()) player.current.audio.current?.pause();
-    else player.current?.playAudioPromise();
+    player.current?.playAudioPromise();
+  }
+
+  function playStudy(study: Study, collection?: StudyCollection) {
+    setQueueId(collection?.id);
+    if (trackId === study.id && player.current?.isPlaying()) player.current.audio.current?.pause();
+    else startTrack(study);
+  }
+
+  function playCollection(first: Study, collection: StudyCollection) {
+    setQueueId(collection.id);
+    const audio = player.current?.audio.current;
+    if (audio && trackId === first.id) audio.currentTime = 0;
+    startTrack(first);
   }
 
   function step(direction: number, wrap = true) {
@@ -118,20 +134,24 @@ export function Library({ initialStudies, loadError = false, canManage = false, 
     const next = index + direction;
     if (!wrap && next >= audioStudies.length) return;
     const selected = audioStudies[(next + audioStudies.length) % audioStudies.length];
-    if (selected.id !== trackId) playStudy(selected);
+    if (selected.id !== trackId) startTrack(selected);
   }
 
-  function mark(study: Study) {
-    const next = new Set(saved);
-    if (next.has(study.id)) next.delete(study.id);
-    else next.add(study.id);
-    setSaved(next);
-    try {
-      localStorage.setItem(savedKey, JSON.stringify([...next]));
-      notify(next.has(study.id) ? "Estudo salvo." : "Estudo removido dos salvos.");
-    } catch {
-      notify("Sua seleção fica disponível até fechar esta página.");
-    }
+  function saveCollection(result: StudyCollection) {
+    setCollections((current) => collectionEditing
+      ? current.map((item) => item.id === result.id ? result : item)
+      : [result, ...current]);
+    setCollectionEditing(undefined);
+    location.hash = collectionLink(result);
+    notify("Coleção salva.");
+  }
+
+  function removeCollection(id: string) {
+    setCollections((current) => current.filter((item) => item.id !== id));
+    if (queueId === id) setQueueId(undefined);
+    setCollectionEditing(undefined);
+    location.hash = "#colecoes";
+    notify("Coleção excluída.");
   }
 
   function save(study: Study) {
@@ -161,30 +181,34 @@ export function Library({ initialStudies, loadError = false, canManage = false, 
     }
   }
 
-  function playButton(study: Study, compact = false) {
+  function playButton(study: Study, compact = false, collection?: StudyCollection) {
     if (!study.audio) return null;
     const isPlaying = track?.id === study.id && playing;
     const label = isPlaying ? "Pausar" : "Ouvir resumo";
     const Icon = isPlaying ? Pause : Play;
-    return <button type="button" className={compact ? "card-play" : "button primary"} onClick={() => playStudy(study)}
+    return <button type="button" className={compact ? "card-play" : "button primary"} onClick={() => playStudy(study, collection)}
       aria-label={label + " — " + study.title} title={label}><Icon size={16} fill="currentColor" />{compact ? null : label}</button>;
   }
 
-  function saveButton(study: Study, compact = false) {
-    const marked = saved.has(study.id);
-    const label = marked ? "Remover dos salvos" : "Salvar estudo";
-    return <button type="button" className={compact ? "icon-button card-save" : "button secondary"} onClick={() => mark(study)}
-      aria-label={label} aria-pressed={marked} title={label}><Bookmark size={16} fill={marked ? "currentColor" : "none"} />{compact ? null : marked ? "Salvo" : "Salvar"}</button>;
+  function searchTag(tag: string) {
+    setTopic("");
+    setSubtopic("");
+    setSearch(tag);
+    location.hash = "#biblioteca";
   }
 
-  const collection = studies.filter((study) => activePage.id === "audios" ? study.audio : activePage.id === "salvos" ? saved.has(study.id) : true);
-  const featured = activePage.id === "biblioteca" && !search.trim() && !topic
+  const collection = studies.filter((study) => activePage.id !== "audios" || study.audio);
+  const featured = activePage.id === "biblioteca" && !search.trim() && !topic && !subtopic
     ? studies.find((study) => study.document) || studies[0] : undefined;
   const query = normalize(search.trim());
   const visible = collection.filter((study) => study.id !== featured?.id && (!topic || topic === study.category)
-    && (!query || normalize([study.title, study.category, study.summary, study.notes].join(" ")).includes(query)));
+    && (!subtopic || subtopic === study.subcategory)
+    && (!query || normalize([study.title, study.category, study.subcategory, ...study.tags, study.summary, study.notes].join(" ")).includes(query)));
   const topics = [...new Set(studies.map((study) => study.category))].sort((a, b) => a.localeCompare(b, "pt-BR"));
   const filters = topics.filter((name) => collection.some((study) => study.category === name));
+  const subfilters = [...new Set(collection.filter((study) => study.subcategory && (!topic || topic === study.category))
+    .map((study) => study.subcategory))].sort((a, b) => a.localeCompare(b, "pt-BR"));
+  const featuredOnly = Boolean(featured && collection.length === 1);
 
   return (
     <>
@@ -195,7 +219,8 @@ export function Library({ initialStudies, loadError = false, canManage = false, 
             <span className="brand-name"><strong>Chubukushi</strong><small>DIÁRIO DE ESTUDOS</small></span>
           </a>
           <nav className="navigation" aria-label="Seções da biblioteca">
-            {navigation.map(({ id, label, icon: Icon }) => <a key={id} href={"#" + id} title={label} aria-current={(route.page === "estudo" ? returnPage : activePage.id) === id ? "page" : undefined}><Icon size={18} aria-hidden /><span>{label}</span></a>)}
+            {navigation.map(({ id, label, icon: Icon }) => <a key={id} href={"#" + id} title={label}
+              aria-current={(route.page === "estudo" ? (returnPage.startsWith("colecao/") ? "colecoes" : returnPage) : activePage.id) === id ? "page" : undefined}><Icon size={18} aria-hidden /><span>{label}</span></a>)}
           </nav>
           <div className="sidebar-foot">
             <span className="foot-icon"><Disc3 size={18} /></span>
@@ -208,7 +233,7 @@ export function Library({ initialStudies, loadError = false, canManage = false, 
               <Search size={18} aria-hidden />
               <input ref={input} type="search" placeholder="Buscar estudos…" aria-label="Buscar estudos" aria-keyshortcuts="/" value={search} onChange={(event) => {
                 setSearch(event.target.value);
-                if (route.page === "estudo") location.hash = "#biblioteca";
+                if (route.page === "estudo" || route.page === "colecao") location.hash = "#biblioteca";
               }} />
             </div>
             {canManage && <div className="admin-controls flex shrink-0 items-center gap-2">
@@ -218,22 +243,37 @@ export function Library({ initialStudies, loadError = false, canManage = false, 
           </div>
           <main className="main">
             {loadError ? <div className="empty"><h1 className="text-lg font-bold">Não foi possível carregar os estudos</h1><p>Verifique a configuração do banco de dados e atualize a página.</p></div> :
+              route.page === "colecoes" ? <CollectionGrid
+                collections={publicCollections.filter((item) => !query || normalize(item.title + " " + item.description).includes(query))}
+                studies={studies} onCreate={canManage ? () => setCollectionEditing(null) : undefined} /> :
+              route.page === "colecao" ? <CollectionView
+                collection={publicCollections.find((item) => item.id === route.id)} studies={studies}
+                onEdit={canManage ? setCollectionEditing : undefined} onPlayFirst={playCollection}
+                playButton={(study, item) => playButton(study, false, item)} /> :
               route.page === "estudo" ? (
                 <article className={detail?.document ? "detail detail-reading" : "detail"}>
                   <a href={"#" + returnPage} className="button secondary detail-back"><ArrowLeft size={16} />Voltar à coleção</a>
                   {detail ? <>
                     <header className="detail-header">
                       <div className="min-w-0">
-                        <span className="topic">{detail.category}</span>
+                        <span className="topic">{detail.category}{detail.subcategory && " · " + detail.subcategory}</span>
                         <h1>{detail.title}</h1>
                         {detail.summary && <p className="text-muted">{detail.summary}</p>}
                         <div className="mt-5 flex flex-wrap gap-2">
-                          {playButton(detail)}{saveButton(detail)}
+                          {playButton(detail)}
                           {canManage && <>
                             <button type="button" className="button secondary" onClick={() => setEditing(detail)}><Pencil size={15} />Editar</button>
                             <button type="button" className="button secondary" onClick={() => remove(detail)}><Trash2 size={15} />Excluir</button>
                           </>}
                         </div>
+                        {detail.tags.length > 0 && <div className="mt-3 flex flex-wrap gap-2" aria-label="Tags do estudo">
+                          {detail.tags.map((tag) => <button type="button" className="chip" key={tag} onClick={() => searchTag(tag)}>#{tag}</button>)}
+                        </div>}
+                        {publicCollections.some((item) => item.studyIds.includes(detail.id)) && <div className="mt-3 flex flex-wrap gap-2" aria-label="Coleções deste estudo">
+                          {publicCollections.filter((item) => item.studyIds.includes(detail.id)).map((item) => (
+                            <a key={item.id} href={collectionLink(item)} className="chip inline-flex items-center gap-1.5"><ListMusic size={13} aria-hidden />{item.title}</a>
+                          ))}
+                        </div>}
                       </div>
                       {!detail.document && <div className="detail-cover"><Cover study={detail} /></div>}
                     </header>
@@ -258,41 +298,48 @@ export function Library({ initialStudies, loadError = false, canManage = false, 
                     </div>
                   </div>
                 </section>}
-                {!(featured && collection.length === 1) && <section aria-labelledby="collection-heading">
+                <section aria-labelledby="collection-heading">
                   <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                    <h2 className="section-title" id="collection-heading">{query ? "Resultados da busca" : activePage.id === "biblioteca" ? "Estudos recentes" : "Coleção"}</h2>
-                    <span aria-live="polite" className="text-xs text-muted">{visible.length} {visible.length === 1 ? "estudo" : "estudos"}</span>
+                    <h2 className="section-title" id="collection-heading">{query ? "Resultados da busca" : featuredOnly ? "Explorar biblioteca" : activePage.id === "biblioteca" ? "Estudos recentes" : "Coleção"}</h2>
+                    {!featuredOnly && <span aria-live="polite" className="text-xs text-muted">{visible.length} {visible.length === 1 ? "estudo" : "estudos"}</span>}
                   </div>
-                  {filters.length > 0 && <div className="mb-4 flex flex-wrap gap-2" aria-label="Filtrar por tópico">
-                    {["", ...filters].map((name) => <button type="button" key={name} className="chip" aria-pressed={topic === name} onClick={() => setTopic(name)}>{name || "Todos"}</button>)}
+                  {filters.length > 0 && <div className="mb-3 flex flex-wrap gap-2" role="group" aria-label="Filtrar por categoria">
+                    {["", ...filters].map((name) => <button type="button" key={name} className="chip" aria-pressed={topic === name} onClick={() => { setTopic(name); setSubtopic(""); }}>{name || "Todas as categorias"}</button>)}
+                  </div>}
+                  {subfilters.length > 0 && <div className="mb-4 flex flex-wrap gap-2" role="group" aria-label="Filtrar por subcategoria">
+                    {["", ...subfilters].map((name) => <button type="button" key={name} className="chip" aria-pressed={subtopic === name} onClick={() => setSubtopic(name)}>{name || "Todas as subcategorias"}</button>)}
                   </div>}
                   {visible.length ? <div className="study-grid">
                     {visible.map((study) => <article key={study.id} className="card">
-                      <div className="card-media"><Cover study={study} />{playButton(study, true)}{saveButton(study, true)}</div>
+                      <div className="card-media"><Cover study={study} />{playButton(study, true)}</div>
                       <div className="card-body">
-                        <span className="topic">{study.category}</span>
+                        <span className="topic">{study.category}{study.subcategory && " · " + study.subcategory}</span>
                         <h3><a href={studyLink(study)}>{study.title}</a></h3>
                         <p className="line-clamp-2 text-xs text-muted">{study.summary || study.notes}</p>
+                        {study.tags.length > 0 && <div className="card-tags" aria-label="Tags do estudo">
+                          {study.tags.map((tag) => <button type="button" className="chip" key={tag} onClick={() => searchTag(tag)}>#{tag}</button>)}
+                        </div>}
                         <div className="mt-3 flex flex-wrap items-center gap-2 text-[11px] text-muted">
                           {study.audio ? <Headphones size={13} /> : <FileText size={13} />}
                           {study.audio ? "Áudio e texto" : study.document ? "Documento HTML" : "Anotações"}<span aria-hidden>·</span><time dateTime={study.date}>{dateFormat.format(new Date(study.date)).replace(".", "")}</time>
                         </div>
                       </div>
                     </article>)}
-                  </div> : <div className="empty">
-                    <div className="mb-2 flex justify-center text-accent">{activePage.id === "salvos" ? <Bookmark size={24} /> : <Search size={24} />}</div>
-                    <h3 className="text-lg font-bold text-white">{collection.length ? "Nenhum estudo encontrado" : activePage.id === "salvos" ? "Nenhum estudo salvo" : activePage.id === "audios" ? "Nenhum resumo em áudio" : "Nenhum estudo publicado"}</h3>
-                    {collection.length > 0 && <p>Experimente outro tópico ou termo de busca.</p>}
-                    {!collection.length && activePage.id === "salvos" && <p>Marque um estudo na biblioteca para voltar a ele aqui.</p>}
+                  </div> : !featuredOnly && <div className="empty">
+                    <div className="mb-2 flex justify-center text-accent"><Search size={24} /></div>
+                    <h3 className="text-lg font-bold text-white">{collection.length ? "Nenhum estudo encontrado" : activePage.id === "audios" ? "Nenhum resumo em áudio" : "Nenhum estudo publicado"}</h3>
+                    {collection.length > 0 && <p>Experimente outra categoria ou termo de busca.</p>}
                   </div>}
-                </section>}
+                </section>
               </>}
           </main>
         </div>
       </div>
       <Player player={player} track={track} queueSize={audioStudies.length} onPlaying={setPlaying} onStep={step}
-        onError={() => notify("Não foi possível reproduzir este áudio.")} />
+        queueTitle={queue?.title} onError={() => notify("Não foi possível reproduzir este áudio.")} />
       {canManage && editing !== undefined && <StudyEditor study={editing || undefined} topics={topics} uploadMode={uploadMode} onClose={() => setEditing(undefined)} onSave={save} />}
+      {canManage && collectionEditing !== undefined && <CollectionEditor collection={collectionEditing || undefined}
+        studies={studies} onClose={() => setCollectionEditing(undefined)} onSave={saveCollection} onDelete={removeCollection} />}
       {notice && <div className="toast" role="status">{notice}</div>}
     </>
   );

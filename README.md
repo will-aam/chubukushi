@@ -38,7 +38,7 @@ pnpm dev
 
 A importação copia o texto, os documentos HTML e as referências dos áudios. Pode ser executada de novo sem duplicar estudos ou sobrescrever alterações já salvas no Neon. Com `DATABASE_URL` configurada, o site usa o Neon para leitura e escrita.
 
-Os arquivos de áudio continuam no disco em `data/audio/`, mesmo com Neon. Guarde essa pasta no backup junto com o SQLite, caso ainda use o banco local. Os marcadores da aba **Salvos** ficam no navegador. O servidor abre somente na máquina local por padrão.
+Os arquivos de áudio locais ficam em `data/audio/`. Guarde essa pasta no backup junto com o SQLite, caso ainda use o banco local. O servidor abre somente na máquina local por padrão.
 
 ## Administração no site publicado
 
@@ -47,5 +47,7 @@ Na Vercel, configure `STUDY_ADMIN_KEY` como segredo do ambiente Production. Para
 No mesmo formulário, **Importar HTML** aceita arquivos completos `.html` ou `.htm` em UTF-8 de até 2 MB. Se enviar um HTML, as anotações ficam opcionais. O documento é salvo no Neon, aparece dentro do estudo e pode ser aberto em nova aba. Use um HTML autocontido, com estilos e scripts embutidos, pois o leitor bloqueia recursos externos.
 
 Em **Capa do estudo**, escolha Aprendizagem, Ideias, Tecnologia, Áudio ou Liquid, ou envie uma imagem JPG, PNG, WebP ou AVIF de até 5 MB. As capas prontas ficam em `public/assets/`. Imagens próprias vão ao Vercel Blob em produção ou a `data/covers/` em desenvolvimento local.
+
+Na aba **Conteúdo**, classifique o estudo por categoria, subcategoria e tags separadas por vírgula. Em **Séries e playlists → Nova coleção**, escolha o tipo e adicione estudos na ordem desejada. Você pode reordenar, editar ou excluir a coleção pelo painel. Visitantes podem explorar as coleções publicadas e ouvir os áudios na sequência.
 
 O disco em `data/audio/` continua disponível para desenvolvimento local. Em produção, o Vercel Blob no plano Hobby opera dentro da [franquia gratuita](https://vercel.com/docs/vercel-blob/usage-and-pricing).

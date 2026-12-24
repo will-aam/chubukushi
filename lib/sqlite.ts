@@ -20,6 +20,16 @@ export function sqlite() {
       study_id TEXT PRIMARY KEY REFERENCES studies(id) ON DELETE CASCADE,
       html TEXT NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS curated_collections (
+      id TEXT PRIMARY KEY, title TEXT NOT NULL, description TEXT NOT NULL,
+      kind TEXT NOT NULL CHECK(kind IN ('series', 'playlist')), created_at TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS collection_entries (
+      collection_id TEXT NOT NULL REFERENCES curated_collections(id) ON DELETE CASCADE,
+      study_id TEXT NOT NULL REFERENCES studies(id) ON DELETE CASCADE, position INTEGER NOT NULL,
+      PRIMARY KEY (collection_id, study_id), UNIQUE (collection_id, position)
+    );
+    CREATE INDEX IF NOT EXISTS collection_entries_study_id ON collection_entries(study_id);
   `);
   db.exec("BEGIN IMMEDIATE");
   try {
@@ -27,6 +37,9 @@ export function sqlite() {
       db.exec("ALTER TABLE studies ADD COLUMN cover TEXT");
       db.prepare("UPDATE studies SET cover = ? WHERE id = ?").run("audio", "leonel-brizola");
     }
+    const columns = new Set(db.prepare("PRAGMA table_info(studies)").all().map((column) => column.name));
+    if (!columns.has("subcategory")) db.exec("ALTER TABLE studies ADD COLUMN subcategory TEXT NOT NULL DEFAULT ''");
+    if (!columns.has("tags")) db.exec("ALTER TABLE studies ADD COLUMN tags TEXT NOT NULL DEFAULT ''");
     db.exec("COMMIT");
   } catch (error) {
     db.exec("ROLLBACK");
