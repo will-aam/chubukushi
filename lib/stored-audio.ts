@@ -3,6 +3,8 @@ import { removeAudio } from "./audio";
 import { InputError } from "./study-input";
 import { audioBlobPath, audioLimit, cloudAudioExtension, cloudAudioFormats } from "./audio-formats";
 import type { AudioMode } from "./audio-formats";
+import { privateBlobPath } from "./attachment-formats";
+import { removePrivateUpload } from "./private-files";
 
 export function audioMode(): AudioMode {
   if (process.env.BLOB_READ_WRITE_TOKEN) return "blob";
@@ -22,6 +24,7 @@ export async function verifyBlob(reference: string) {
 
 export async function removeStoredAudio(reference: string | null) {
   if (!reference) return;
+  if (privateBlobPath(reference)) return removePrivateUpload(reference);
   const pathname = audioBlobPath(reference);
   if (!pathname) return removeAudio(reference);
   if (audioMode() !== "blob") return;

@@ -1,0 +1,75 @@
+import { randomUUID } from "node:crypto";
+import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { del, head } from "@vercel/blob";
+import { attachmentFormats, attachmentKind, attachmentLimit, isAttachmentPath, privateBlobPath } from "./attachment-formats";
+import { audioLimit, cloudAudioExtension, cloudAudioFormats, isAudioBlobPath } from "./audio-formats";
+import { coverExtension, coverFormats, coverLimit, isCoverBlobPath } from "./cover-options";
+import { dataFolder } from "./sqlite";
+import { InputError } from "./study-input";
+import type { AttachmentKind } from "./types";
+
+export const localAttachment = /^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}\.(pdf|docx)$/;
+const folder = path.join(dataFolder, "documents");
+
+export function privateUploadRules(pathname: string) {
+  const audio = isAudioBlobPath(pathname) ? cloudAudioExtension(pathname) : null;
+  const cover = isCoverBlobPath(pathname) ? coverExtension(pathname) : null;
+  const document = isAttachmentPath(pathname) ? attachmentKind(pathname) : null;
+  if (audio) return { kind: "audio", contentType: cloudAudioFormats[audio], limit: audioLimit };
+  if (cover) return { kind: "cover", contentType: coverFormats[cover], limit: coverLimit };
+  if (document) return { kind: document, contentType: attachmentFormats[document], limit: attachmentLimit };
+  return null;
+}
+
+export async function verifyPrivateUpload(reference: string, kind: AttachmentKind | "audio" | "cover") {
+  const pathname = privateBlobPath(reference);
+  const rules = pathname && privateUploadRules(pathname);
+  const token = process.env.PRIVATE_BLOB_READ_WRITE_TOKEN;
+  if (!pathname || !rules || rules.kind !== kind || !token) throw new InputError("Arquivo enviado inválido.");
+  const blob = await head(pathname, { token }).catch(() => null);
+  if (!blob || blob.url !== reference || blob.contentType !== rules.contentType || !blob.size || blob.size > rules.limit) {
+    throw new InputError("Não foi possível confirmar o arquivo no armazenamento.");
+  }
+  return reference;
+}
+
+export async function removePrivateUpload(reference?: string | null) {
+  const pathname = privateBlobPath(reference);
+  const token = process.env.PRIVATE_BLOB_READ_WRITE_TOKEN;
+  if (!pathname || !privateUploadRules(pathname) || !token) return;
+  await del(pathname, { token }).catch(() => console.error("Não foi possível limpar um arquivo privado."));
+}
+
+export async function storeAttachment(file: File, kind: AttachmentKind) {
+  if (attachmentKind(file.name) !== kind || !file.size || file.size > attachmentLimit) {
+    throw new InputError("Envie um " + kind.toUpperCase() + " de até 10 MB.");
+  }
+  const filename = randomUUID() + "." + kind;
+  await mkdir(folder, { recursive: true });
+  await writeFile(path.join(folder, filename), Buffer.from(await file.arrayBuffer()), { flag: "wx" });
+  return filename;
+}
+
+export async function removeAttachment(reference?: string | null) {
+  if (!reference) return;
+  if (localAttachment.test(reference)) {
+    await unlink(path.join(folder, reference)).catch((error: NodeJS.ErrnoException) => {
+      if (error.code !== "ENOENT") console.error("Não foi possível limpar o documento local.");
+    });
+  } else await removePrivateUpload(reference);
+}
+
+export async function readLocalAttachment(reference: string) {
+  return localAttachment.test(reference) ? readFile(path.join(folder, reference)).catch(() => null) : null;
+}
+
+export async function fetchPrivateUpload(reference: string, range?: string | null) {
+  const pathname = privateBlobPath(reference);
+  const token = process.env.PRIVATE_BLOB_READ_WRITE_TOKEN;
+  if (!pathname || !privateUploadRules(pathname) || !token) return null;
+  const headers = new Headers({ authorization: "Bearer " + token });
+  if (range && /^bytes=\d*-\d*$/.test(range)) headers.set("range", range);
+  const response = await fetch(reference, { headers, redirect: "error", cache: "no-store" });
+  return response.ok || response.status === 416 ? response : null;
+}

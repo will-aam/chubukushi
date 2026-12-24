@@ -1,5 +1,6 @@
 import { getDocument } from "../../../lib/studies";
 import { databaseError } from "../../../lib/study-http";
+import { isAdmin } from "../../../lib/admin";
 
 const darkPalette = `<style>
 :root {
@@ -40,7 +41,7 @@ const reportLayout = `<script>
 
 export async function GET(request: Request, context: { params: Promise<{ id: string }> }) {
   try {
-    const document = await getDocument((await context.params).id);
+    const document = await getDocument((await context.params).id, await isAdmin());
     if (!document) return new Response("Documento não encontrado.", { status: 404 });
     const embedded = new URL(request.url).searchParams.get("embed") === "1";
     const styles = darkPalette + (embedded ? embeddedLayout : "");
@@ -57,6 +58,7 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
       "Content-Type": "text/html; charset=utf-8",
       "Content-Security-Policy": "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; frame-ancestors 'self'",
       "X-Content-Type-Options": "nosniff",
+      "Cache-Control": "private, no-store",
     } });
   } catch {
     return databaseError();

@@ -47,6 +47,7 @@ export function coverBlobPath(reference: string) {
 
 export function coverImage(reference?: string | null) {
   if (!reference) return null;
+  if (/^\/arquivos\/[a-z\d-]+\/cover\?v=[a-z\d.-]+$/i.test(reference)) return reference;
   return coverPreset(reference)?.image ?? (coverBlobPath(reference) ? reference
     : isCoverFilename(reference) ? "/capas/" + reference : null);
 }

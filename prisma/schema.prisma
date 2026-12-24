@@ -17,11 +17,23 @@ model Study {
   notes     String
   audio     String?
   cover     String?
+  published Boolean        @default(true)
+  pdfFile   String?
+  pdfName   String?
+  docxFile  String?
+  docxName  String?
   date      DateTime       @default(now())
   document  StudyDocument?
   collections CollectionEntry[]
 
   @@index([date])
+}
+
+model TaxonomyEntry {
+  category    String
+  subcategory String @default("")
+
+  @@id([category, subcategory])
 }
 
 enum CollectionKind {

@@ -22,9 +22,8 @@ function buildServiceWorkerScript(buildId: string): string {
   ];
 
   return `const VERSION = ${JSON.stringify(buildId)};
-const SHELL_CACHE = "chubukushi-shell-" + VERSION;
-const ASSET_CACHE = "chubukushi-assets-" + VERSION;
-const ACTIVE_CACHES = new Set([SHELL_CACHE, ASSET_CACHE]);
+const ASSET_CACHE = "chubukushi-assets-v2-" + VERSION;
+const ACTIVE_CACHES = new Set([ASSET_CACHE]);
 const PRECACHE_URLS = ${JSON.stringify(precacheUrls)};
 const STATIC_PUBLIC_FILES = new Set(${JSON.stringify([...STATIC_PUBLIC_FILES])});
 
@@ -60,6 +59,9 @@ function shouldBypass(request, url) {
   if (url.pathname.startsWith("/api/")) return true;
   if (url.pathname.startsWith("/admin")) return true;
   if (url.pathname.startsWith("/audio/")) return true;
+  if (url.pathname.startsWith("/arquivos/")) return true;
+  if (url.pathname.startsWith("/capas/")) return true;
+  if (url.pathname.startsWith("/documentos/")) return true;
   if (url.pathname.startsWith("/media/")) return true;
   if (url.searchParams.has("_rsc") || request.headers.get("rsc") === "1") return true;
   return false;
@@ -68,7 +70,6 @@ function shouldBypass(request, url) {
 function isStaticPublicAsset(pathname) {
   return (
     pathname.startsWith("/assets/") ||
-    pathname.startsWith("/capas/") ||
     STATIC_PUBLIC_FILES.has(pathname)
   );
 }
@@ -127,23 +128,12 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  if (request.mode === "navigate" || url.pathname.startsWith("/documentos/")) {
+  if (request.mode === "navigate") {
     event.respondWith(
       (async () => {
-        const cache = await caches.open(SHELL_CACHE);
         try {
-          const response = await fetch(request);
-          if (response.ok && !response.redirected) {
-            cache.put(request, response.clone());
-          }
-          return response;
+          return await fetch(request);
         } catch {
-          const cached = await cache.match(request);
-          if (cached) return cached;
-          if (request.mode === "navigate") {
-            const fallback = await cache.match("/");
-            if (fallback) return fallback;
-          }
           return new Response("Sem conexão no momento.", {
             status: 503,
             headers: { "Content-Type": "text/plain; charset=utf-8" },

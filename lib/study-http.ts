@@ -1,13 +1,17 @@
 import { removeAudio, storeAudio } from "./audio";
-import { createStudy, updateStudy } from "./studies";
+import { createStudy, updateStudy, type StudyChange } from "./studies";
 import { audioMode, removeStoredAudio, verifyBlob } from "./stored-audio";
-import { InputError, notesRequired, readStudyDocument } from "./study-input";
+import { InputError, readStudyDocument } from "./study-input";
 import { coverPreset } from "./cover-options";
 import { removeCover, storeCover, verifyCoverBlob } from "./stored-cover";
+import { attachmentKind, privateBlobPath } from "./attachment-formats";
+import { removeAttachment, storeAttachment, verifyPrivateUpload } from "./private-files";
 
 export async function saveStudy(request: Request, id?: string) {
   let localAudio: string | null = null;
   let localCover: string | null = null;
+  const localDocuments: string[] = [];
+  const cleanLocal = () => Promise.all([removeAudio(localAudio), removeCover(localCover), ...localDocuments.map(removeAttachment)]);
   try {
     const data = await request.formData().catch(() => {
       throw new InputError("Não foi possível ler o formulário.");
@@ -29,16 +33,34 @@ export async function saveStudy(request: Request, id?: string) {
       subcategory: data.has("subcategory") ? subcategory : undefined,
       tags: data.has("tags") ? tags.join("\n") : undefined,
     };
-    if (!fields.title || !fields.category || fields.title.length > 120 || fields.category.length > 40
+    if (!fields.title || fields.title.length > 120 || fields.category.length > 40
       || fields.summary.length > 260 || fields.notes.length > 30000) {
       throw new InputError("Preencha título, tópico e anotações dentro dos limites do formulário.");
     }
     if (subcategory.length > 60 || tags.length > 12 || tags.some((tag) => tag.length > 40)) {
       throw new InputError("Use até 60 caracteres na subcategoria e até 12 tags de no máximo 40 caracteres cada.");
     }
+    const intent = field("intent");
+    const published = intent === "draft" ? false : intent === "publish" ? true : undefined;
     const document = data.get("document");
     const html = document instanceof File && (document.name || document.size) ? await readStudyDocument(document) : undefined;
-    if (!id && !fields.notes && !html) throw new InputError(notesRequired);
+    const change: StudyChange = { html, published };
+
+    for (const kind of ["pdf", "docx"] as const) {
+      const ref = field(kind + "Ref");
+      const input = data.get(kind);
+      const inputFile = input instanceof File && input.name ? input : null;
+      if (!ref && !inputFile) continue;
+      const name = ref ? field(kind + "Name") : inputFile!.name;
+      if (attachmentKind(name) !== kind || name.length > 180) throw new InputError("Nome de documento inválido.");
+      if (ref) change[kind + "File" as "pdfFile" | "docxFile"] = await verifyPrivateUpload(ref, kind);
+      else if (inputFile && audioMode() === "local") {
+        const local = await storeAttachment(inputFile, kind);
+        localDocuments.push(local);
+        change[kind + "File" as "pdfFile" | "docxFile"] = local;
+      } else throw new InputError("Envie o documento pelo armazenamento do painel.");
+      change[kind + "Name" as "pdfName" | "docxName"] = name;
+    }
 
     const choice = field("coverChoice");
     let cover: string | null | undefined;
@@ -46,7 +68,8 @@ export async function saveStudy(request: Request, id?: string) {
     else if (choice === "custom") {
       const uploadedCover = field("uploadedCover");
       const file = data.get("coverFile");
-      if (uploadedCover) cover = await verifyCoverBlob(uploadedCover);
+      if (uploadedCover && privateBlobPath(uploadedCover)) cover = await verifyPrivateUpload(uploadedCover, "cover");
+      else if (uploadedCover && published !== false) cover = await verifyCoverBlob(uploadedCover);
       else if (file instanceof File && file.size && audioMode() === "local") {
         localCover = await storeCover(file);
         cover = localCover;
@@ -63,20 +86,27 @@ export async function saveStudy(request: Request, id?: string) {
       if (uploaded || audioMode() !== "local") throw new InputError("Envie o áudio pelo armazenamento do painel.");
       localAudio = await storeAudio(file);
     }
-    const audio = uploaded ? await verifyBlob(uploaded) : localAudio;
+    if (uploaded && published === false && !privateBlobPath(uploaded)) throw new InputError("Use o envio privado para salvar o áudio em um rascunho.");
+    const audio = uploaded
+      ? await (privateBlobPath(uploaded) ? verifyPrivateUpload(uploaded, "audio") : verifyBlob(uploaded))
+      : localAudio;
 
-    if (!id) return Response.json(await createStudy(fields, audio, html, cover), { status: 201 });
+    change.cover = cover;
+    change.audio = audio ?? (data.get("removeAudio") === "true" ? null : undefined);
 
-    const nextAudio = audio ?? (data.get("removeAudio") === "true" ? null : undefined);
-    const result = await updateStudy(id, fields, nextAudio, html, cover);
+    if (!id) return Response.json(await createStudy(fields, change), { status: 201 });
+    const result = await updateStudy(id, fields, change);
     if (!result) {
-      await Promise.all([removeAudio(localAudio), removeCover(localCover)]);
+      await cleanLocal();
       return Response.json({ message: "Estudo não encontrado." }, { status: 404 });
     }
-    await Promise.all([removeStoredAudio(result.obsoleteAudio), removeCover(result.obsoleteCover)]);
+    await Promise.all([
+      removeStoredAudio(result.obsolete.audio), removeCover(result.obsolete.cover),
+      removeAttachment(result.obsolete.pdfFile), removeAttachment(result.obsolete.docxFile),
+    ]);
     return Response.json(result.study);
   } catch (error) {
-    await Promise.all([removeAudio(localAudio), removeCover(localCover)]);
+    await cleanLocal();
     if (error instanceof InputError) return Response.json({ message: error.message }, { status: 400 });
     console.error("Falha ao salvar estudo.", {
       type: error instanceof Error ? error.name : typeof error,

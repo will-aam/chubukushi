@@ -1,10 +1,10 @@
 import { listStudies } from "../../../lib/studies";
 import { databaseError, saveStudy } from "../../../lib/study-http";
-import { denyUnauthorizedMutation } from "../../../lib/admin";
+import { denyUnauthorizedMutation, isAdmin } from "../../../lib/admin";
 
 export async function GET() {
   try {
-    return Response.json(await listStudies());
+    return Response.json(await listStudies(await isAdmin()), { headers: { "Cache-Control": "private, no-store" } });
   } catch {
     return databaseError();
   }

@@ -9,10 +9,19 @@ export type Study = {
   audio: string | null;
   date: string;
   cover: string | null;
+  published: boolean;
+  attachments: Partial<Record<AttachmentKind, { name: string; url: string }>>;
   document?: string | null;
 };
 
-export type StudyRow = Omit<Study, "document" | "tags"> & { tags: string };
+export type AttachmentKind = "pdf" | "docx";
+export type StudyRow = Omit<Study, "document" | "tags" | "attachments"> & {
+  tags: string;
+  pdfFile: string | null;
+  pdfName: string | null;
+  docxFile: string | null;
+  docxName: string | null;
+};
 export type StudyFields = Pick<StudyRow, "title" | "category" | "summary" | "notes">
   & Partial<Pick<StudyRow, "subcategory" | "tags">>;
 
@@ -25,3 +34,5 @@ export type StudyCollection = {
   kind: CollectionKind;
   studyIds: string[];
 };
+
+export type TaxonomyEntry = { category: string; subcategory: string };

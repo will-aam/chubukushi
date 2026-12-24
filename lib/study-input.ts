@@ -1,5 +1,5 @@
 export const documentLimit = 2 * 1024 * 1024;
-export const notesRequired = "Escreva anotações ou anexe um arquivo HTML.";
+export const notesRequired = "Adicione anotações, um documento ou um resumo em áudio antes de publicar.";
 
 export class InputError extends Error {}
 

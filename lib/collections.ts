@@ -40,6 +40,8 @@ export async function saveCollection(fields: CollectionFields, existingId?: stri
   if (process.env.DATABASE_URL) {
     try {
       await prisma().$transaction(async (tx) => {
+        const available = await tx.study.count({ where: { published: true, id: { in: studyIds } } });
+        if (available !== studyIds.length) throw new InputError("Inclua apenas estudos publicados.");
         if (existingId) {
           await tx.curatedCollection.update({ where: { id }, data: metadata });
           await tx.collectionEntry.deleteMany({ where: { collectionId: id } });
@@ -71,7 +73,7 @@ export async function saveCollection(fields: CollectionFields, existingId?: stri
         db.prepare("INSERT INTO curated_collections (id, title, description, kind, created_at) VALUES (?, ?, ?, ?, ?)")
           .run(id, metadata.title, metadata.description, metadata.kind, new Date().toISOString());
       }
-      const hasStudy = db.prepare("SELECT 1 FROM studies WHERE id = ?");
+      const hasStudy = db.prepare("SELECT 1 FROM studies WHERE id = ? AND published = 1");
       const insert = db.prepare("INSERT INTO collection_entries (collection_id, study_id, position) VALUES (?, ?, ?)");
       for (const { studyId, position } of entries) {
         if (!hasStudy.get(studyId)) throw new InputError("Um dos estudos selecionados já não está disponível.");

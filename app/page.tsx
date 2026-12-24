@@ -3,13 +3,18 @@ import { listStudies } from "../lib/studies";
 import { isAdmin } from "../lib/admin";
 import { audioMode } from "../lib/stored-audio";
 import { listCollections } from "../lib/collections";
+import { listTaxonomy } from "../lib/taxonomy";
 
 export const dynamic = "force-dynamic";
 
 export default async function Home() {
   try {
-    const [initialStudies, initialCollections, canManage] = await Promise.all([listStudies(), listCollections(), isAdmin()]);
-    return <Library initialStudies={initialStudies} initialCollections={initialCollections} canManage={canManage} uploadMode={audioMode()} />;
+    const canManage = await isAdmin();
+    const [initialStudies, initialCollections, initialTaxonomy] = await Promise.all([
+      listStudies(canManage), listCollections(), canManage ? listTaxonomy() : [],
+    ]);
+    return <Library initialStudies={initialStudies} initialCollections={initialCollections} initialTaxonomy={initialTaxonomy}
+      canManage={canManage} uploadMode={audioMode()} privateUploads={Boolean(process.env.PRIVATE_BLOB_READ_WRITE_TOKEN)} />;
   } catch {
     return <Library initialStudies={[]} loadError />;
   }

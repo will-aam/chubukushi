@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { prisma, studyTable } from "./prisma";
 import { sqlite } from "./sqlite";
 import { audioBlobPath } from "./audio-formats";
+import { privateBlobPath, studyAssetUrl } from "./attachment-formats";
 import { InputError, notesRequired } from "./study-input";
 import type { Study, StudyFields, StudyRow } from "./types";
 
@@ -10,79 +11,153 @@ const localSelection = `
   FROM studies LEFT JOIN study_documents ON study_documents.study_id = studies.id
 `;
 
-type LocalStudy = StudyRow & { hasDocument: number };
+type LocalStudy = Omit<StudyRow, "published"> & { published: number; hasDocument: number };
 type RemoteStudy = Omit<StudyRow, "date"> & { date: Date; document: { studyId: string } | null };
+type Files = Pick<StudyRow, "audio" | "cover" | "pdfFile" | "pdfName" | "docxFile" | "docxName">;
+export type StudyChange = Partial<Files> & { html?: string; published?: boolean };
+
 const documentId = { select: { studyId: true } } as const;
+const fileFields = { audio: true, cover: true, pdfFile: true, pdfName: true, docxFile: true, docxName: true } as const;
 const publishedAudio = new Map([
   ["81714d8a-52e9-4d59-9195-8cccdd662b01.m4a", "/media/brizola-os-cieps-e-a-crise-no-rio.m4a"],
 ]);
 
-function present(row: LocalStudy | RemoteStudy): Study {
-  const { id, title, category, subcategory, tags, summary, notes, audio, cover, date } = row;
-  const hasDocument = "document" in row ? row.document : row.hasDocument;
+function filesAfter(change: StudyChange, previous?: Files): Files {
   return {
-    id, title, category, subcategory, tags: tags ? tags.split("\n") : [], summary, notes, cover,
+    audio: change.audio === undefined ? previous?.audio ?? null : change.audio,
+    cover: change.cover === undefined ? previous?.cover ?? null : change.cover,
+    pdfFile: change.pdfFile ?? previous?.pdfFile ?? null,
+    pdfName: change.pdfName ?? previous?.pdfName ?? null,
+    docxFile: change.docxFile ?? previous?.docxFile ?? null,
+    docxName: change.docxName ?? previous?.docxName ?? null,
+  };
+}
+
+function obsoleteFiles(previous: Files, current: Files) {
+  return {
+    audio: previous.audio === current.audio ? null : previous.audio,
+    cover: previous.cover === current.cover ? null : previous.cover,
+    pdfFile: previous.pdfFile === current.pdfFile ? null : previous.pdfFile,
+    docxFile: previous.docxFile === current.docxFile ? null : previous.docxFile,
+  };
+}
+
+function checkPublication(fields: StudyFields, files: Files, published: boolean, hasDocument: boolean) {
+  if (!published) return;
+  if (!fields.category) throw new InputError("Informe a categoria antes de publicar.");
+  if (!fields.notes && !hasDocument && !files.audio && !files.pdfFile && !files.docxFile) throw new InputError(notesRequired);
+}
+
+function publishingState(previous: boolean, target?: boolean) {
+  if (previous && target === false) throw new InputError("Este estudo já está publicado.");
+  return target ?? previous;
+}
+
+function present(row: LocalStudy | RemoteStudy): Study {
+  const { id, title, category, subcategory, tags, summary, notes, audio, cover, date, pdfFile, pdfName, docxFile, docxName } = row;
+  const published = Boolean(row.published);
+  const hasDocument = "document" in row ? row.document : row.hasDocument;
+  const version = (reference: string) => reference.split("/").at(-1);
+  const attachments: Study["attachments"] = {};
+  if (pdfFile && pdfName) attachments.pdf = { name: pdfName, url: studyAssetUrl(id, "pdf", version(pdfFile)) };
+  if (docxFile && docxName) attachments.docx = { name: docxName, url: studyAssetUrl(id, "docx", version(docxFile)) };
+  return {
+    id, title, category, subcategory, tags: tags ? tags.split("\n") : [], summary, notes, published, attachments,
+    cover: cover && privateBlobPath(cover) ? studyAssetUrl(id, "cover", version(cover)) : cover,
     date: typeof date === "string" ? date : date.toISOString(),
-    audio: audio ? publishedAudio.get(audio) ?? (audioBlobPath(audio) ? audio : "/audio/" + encodeURIComponent(audio)) : null,
+    audio: audio ? (privateBlobPath(audio) ? studyAssetUrl(id, "audio", version(audio))
+      : publishedAudio.get(audio) ?? (audioBlobPath(audio) ? audio : "/audio/" + encodeURIComponent(audio))) : null,
     document: hasDocument ? "/documentos/" + encodeURIComponent(id) : null,
   };
 }
 
-export async function listStudies() {
+export async function listStudies(includeDrafts = false) {
   const rows = process.env.DATABASE_URL
-    ? await prisma().study.findMany({ orderBy: { date: "desc" }, include: { document: documentId } })
-    : sqlite().prepare(localSelection + " ORDER BY date DESC").all() as LocalStudy[];
+    ? await prisma().study.findMany({
+      where: includeDrafts ? undefined : { published: true },
+      orderBy: { date: "desc" }, include: { document: documentId },
+    })
+    : sqlite().prepare(localSelection + (includeDrafts ? "" : " WHERE studies.published = 1") + " ORDER BY date DESC").all() as LocalStudy[];
   return rows.map(present);
 }
 
-export async function getDocument(id: string) {
-  if (process.env.DATABASE_URL) return prisma().studyDocument.findUnique({ where: { studyId: id } });
-  return sqlite().prepare("SELECT html FROM study_documents WHERE study_id = ?").get(id) as { html: string } | undefined;
+export async function getDocument(id: string, includeDrafts = false) {
+  if (process.env.DATABASE_URL) {
+    return prisma().studyDocument.findFirst({ where: { studyId: id, study: includeDrafts ? undefined : { published: true } } });
+  }
+  return sqlite().prepare(`
+    SELECT html FROM study_documents INNER JOIN studies ON studies.id = study_documents.study_id
+    WHERE study_id = ? AND (studies.published = 1 OR ?)
+  `).get(id, Number(includeDrafts)) as { html: string } | undefined;
 }
 
-export async function createStudy(fields: StudyFields, audio: string | null, html?: string, cover: string | null = null) {
+export async function getStudyFiles(id: string, includeDrafts: boolean) {
+  if (process.env.DATABASE_URL) {
+    return prisma().study.findFirst({ where: { id, published: includeDrafts ? undefined : true }, select: fileFields });
+  }
+  return sqlite().prepare(`
+    SELECT audio, cover, pdfFile, pdfName, docxFile, docxName FROM studies WHERE id = ? AND (published = 1 OR ?)
+  `).get(id, Number(includeDrafts)) as Files | undefined;
+}
+
+export async function canReadLocalFile(kind: "audio" | "cover", file: string) {
+  if (process.env.DATABASE_URL) return Boolean(await prisma().study.findFirst({ where: { published: true, [kind]: file }, select: { id: true } }));
+  const column = kind === "audio" ? "audio" : "cover";
+  return Boolean(sqlite().prepare(`SELECT 1 FROM studies WHERE published = 1 AND ${column} = ?`).get(file));
+}
+
+export async function createStudy(fields: StudyFields, change: StudyChange) {
   const id = randomUUID();
+  const { html, published = true } = change;
+  const files = filesAfter(change);
+  checkPublication(fields, files, published, Boolean(html));
   if (process.env.DATABASE_URL) {
     return present(await prisma().study.create({
-      data: { id, ...fields, audio, cover, document: html ? { create: { html } } : undefined },
+      data: { id, ...fields, ...files, published, document: html ? { create: { html } } : undefined },
       include: { document: documentId },
     }));
   }
-  const date = new Date().toISOString();
-  const subcategory = fields.subcategory ?? "";
-  const tags = fields.tags ?? "";
+
+  const row = { ...fields, ...files, id, published: Number(published), date: new Date().toISOString(),
+    subcategory: fields.subcategory ?? "", tags: fields.tags ?? "", hasDocument: Number(Boolean(html)) };
   const db = sqlite();
   db.exec("BEGIN IMMEDIATE");
   try {
-    db.prepare("INSERT INTO studies (id, title, category, subcategory, tags, summary, notes, audio, date, cover) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
-      .run(id, fields.title, fields.category, subcategory, tags, fields.summary, fields.notes, audio, date, cover);
+    db.prepare(`
+      INSERT INTO studies (id, title, category, subcategory, tags, summary, notes, audio, date, cover, published, pdfFile, pdfName, docxFile, docxName)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(id, row.title, row.category, row.subcategory, row.tags, row.summary, row.notes, row.audio, row.date, row.cover,
+      row.published, row.pdfFile, row.pdfName, row.docxFile, row.docxName);
     if (html) db.prepare("INSERT INTO study_documents (study_id, html) VALUES (?, ?)").run(id, html);
     db.exec("COMMIT");
   } catch (error) {
     db.exec("ROLLBACK");
     throw error;
   }
-  return present({ id, ...fields, subcategory, tags, audio, cover, date, hasDocument: html ? 1 : 0 });
+  return present(row);
 }
 
-export async function updateStudy(id: string, fields: StudyFields, audio: string | null | undefined, html?: string, cover?: string | null) {
+export async function updateStudy(id: string, fields: StudyFields, change: StudyChange) {
+  const { html } = change;
   if (process.env.DATABASE_URL) {
     return prisma().$transaction(async (tx) => {
-      const rows = await tx.$queryRaw<Array<Pick<StudyRow, "audio" | "cover">>>`SELECT "audio", "cover" FROM ${studyTable()} WHERE "id" = ${id} FOR UPDATE`;
-      if (!rows.length) return null;
+      const rows = await tx.$queryRaw<Array<Files & { published: boolean }>>`
+        SELECT "audio", "cover", "published", "pdfFile", "pdfName", "docxFile", "docxName"
+        FROM ${studyTable()} WHERE "id" = ${id} FOR UPDATE
+      `;
       const existing = rows[0];
-      if (!fields.notes && !html && !await tx.studyDocument.findUnique({ where: { studyId: id }, select: { studyId: true } })) {
-        throw new InputError(notesRequired);
-      }
+      if (!existing) return null;
+      const files = filesAfter(change, existing);
+      const published = publishingState(existing.published, change.published);
+      const hasDocument = html || (!fields.notes && published && await tx.studyDocument.findUnique({ where: { studyId: id }, select: { studyId: true } }));
+      checkPublication(fields, files, published, Boolean(hasDocument));
       const updated = await tx.study.update({
         where: { id },
-        data: { ...fields, audio, cover, document: html ? { upsert: { create: { html }, update: { html } } } : undefined },
+        data: { ...fields, ...files, published, date: published && !existing.published ? new Date() : undefined,
+          document: html ? { upsert: { create: { html }, update: { html } } } : undefined },
         include: { document: documentId },
       });
-      return {
-        study: present(updated), obsoleteAudio: existing.audio === updated.audio ? null : existing.audio,
-        obsoleteCover: existing.cover === updated.cover ? null : existing.cover,
-      };
+      return { study: present(updated), obsolete: obsoleteFiles(existing, files) };
     });
   }
 
@@ -94,23 +169,23 @@ export async function updateStudy(id: string, fields: StudyFields, audio: string
       db.exec("COMMIT");
       return null;
     }
-    if (!fields.notes && !html && !existing.hasDocument) throw new InputError(notesRequired);
-    const nextAudio = audio === undefined ? existing.audio : audio;
-    const nextCover = cover === undefined ? existing.cover : cover;
-    const subcategory = fields.subcategory ?? existing.subcategory;
-    const tags = fields.tags ?? existing.tags;
-    db.prepare("UPDATE studies SET title = ?, category = ?, subcategory = ?, tags = ?, summary = ?, notes = ?, audio = ?, cover = ? WHERE id = ?")
-      .run(fields.title, fields.category, subcategory, tags, fields.summary, fields.notes, nextAudio, nextCover, id);
+    const files = filesAfter(change, existing);
+    const published = publishingState(Boolean(existing.published), change.published);
+    checkPublication(fields, files, published, Boolean(html || existing.hasDocument));
+    const row = { ...existing, ...fields, ...files, published: Number(published), hasDocument: html ? 1 : existing.hasDocument,
+      date: published && !existing.published ? new Date().toISOString() : existing.date,
+      subcategory: fields.subcategory ?? existing.subcategory, tags: fields.tags ?? existing.tags };
+    db.prepare(`
+      UPDATE studies SET title = ?, category = ?, subcategory = ?, tags = ?, summary = ?, notes = ?, audio = ?, cover = ?,
+        published = ?, date = ?, pdfFile = ?, pdfName = ?, docxFile = ?, docxName = ? WHERE id = ?
+    `).run(row.title, row.category, row.subcategory, row.tags, row.summary, row.notes, row.audio, row.cover,
+      row.published, row.date, row.pdfFile, row.pdfName, row.docxFile, row.docxName, id);
     if (html) db.prepare(`
       INSERT INTO study_documents (study_id, html) VALUES (?, ?)
       ON CONFLICT(study_id) DO UPDATE SET html = excluded.html
     `).run(id, html);
     db.exec("COMMIT");
-    return {
-      study: present({ ...existing, ...fields, subcategory, tags, audio: nextAudio, cover: nextCover, hasDocument: html ? 1 : existing.hasDocument }),
-      obsoleteAudio: existing.audio === nextAudio ? null : existing.audio,
-      obsoleteCover: existing.cover === nextCover ? null : existing.cover,
-    };
+    return { study: present(row), obsolete: obsoleteFiles(existing, files) };
   } catch (error) {
     db.exec("ROLLBACK");
     throw error;
@@ -119,8 +194,10 @@ export async function updateStudy(id: string, fields: StudyFields, audio: string
 
 export async function deleteStudy(id: string) {
   if (process.env.DATABASE_URL) {
-    const rows = await prisma().$queryRaw<Array<Pick<StudyRow, "audio" | "cover">>>`DELETE FROM ${studyTable()} WHERE "id" = ${id} RETURNING "audio", "cover"`;
+    const rows = await prisma().$queryRaw<Files[]>`
+      DELETE FROM ${studyTable()} WHERE "id" = ${id} RETURNING "audio", "cover", "pdfFile", "pdfName", "docxFile", "docxName"
+    `;
     return rows[0] ?? null;
   }
-  return sqlite().prepare("DELETE FROM studies WHERE id = ? RETURNING audio, cover").get(id) as Pick<StudyRow, "audio" | "cover"> | undefined;
+  return sqlite().prepare("DELETE FROM studies WHERE id = ? RETURNING audio, cover, pdfFile, pdfName, docxFile, docxName").get(id) as Files | undefined;
 }

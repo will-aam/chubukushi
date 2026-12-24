@@ -1,5 +1,6 @@
 import { removeStoredAudio } from "../../../../lib/stored-audio";
 import { removeCover } from "../../../../lib/stored-cover";
+import { removeAttachment } from "../../../../lib/private-files";
 import { deleteStudy } from "../../../../lib/studies";
 import { databaseError, saveStudy } from "../../../../lib/study-http";
 import { denyUnauthorizedMutation } from "../../../../lib/admin";
@@ -18,7 +19,7 @@ export async function DELETE(request: Request, context: Context) {
   try {
     const study = await deleteStudy((await context.params).id);
     if (!study) return Response.json({ message: "Estudo não encontrado." }, { status: 404 });
-    await Promise.all([removeStoredAudio(study.audio), removeCover(study.cover)]);
+    await Promise.all([removeStoredAudio(study.audio), removeCover(study.cover), removeAttachment(study.pdfFile), removeAttachment(study.docxFile)]);
     return new Response(null, { status: 204 });
   } catch {
     return databaseError();

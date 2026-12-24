@@ -4,10 +4,10 @@ import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 import type AudioPlayer from "react-h5-audio-player";
 import {
-  ArrowLeft, AudioLines, Disc3, FileText, Headphones,
+  ArrowLeft, ArrowUpRight, AudioLines, Disc3, FileText, FolderCog, Headphones,
   LibraryBig, ListMusic, Pause, Pencil, Play, Plus, Search, Trash2,
 } from "lucide-react";
-import type { Study, StudyCollection } from "../lib/types";
+import type { Study, StudyCollection, TaxonomyEntry } from "../lib/types";
 import type { AudioMode } from "../lib/audio-formats";
 import { Cover, studyLink } from "./cover";
 import { DocumentReader } from "./document-reader";
@@ -15,6 +15,7 @@ import { Player } from "./player";
 import { StudyEditor } from "./study-editor";
 import { CollectionEditor } from "./collection-editor";
 import { CollectionGrid, CollectionView, collectionLink, collectionStudies } from "./collection-view";
+import { Organization, type TaxonomyChange } from "./organization";
 import { leave } from "../app/admin/actions";
 
 const navigation = [
@@ -28,25 +29,28 @@ const normalize = (text: string) => text.normalize("NFD").replace(/\p{Diacritic}
 
 function getRoute() {
   const [page, id] = location.hash.slice(1).split("/");
-  return { page: navigation.some((entry) => entry.id === page) || page === "estudo" || page === "colecao" ? page : "biblioteca", id };
+  return { page: navigation.some((entry) => entry.id === page) || ["estudo", "colecao", "organizar"].includes(page) ? page : "biblioteca", id };
 }
 
-export function Library({ initialStudies, initialCollections = [], loadError = false, canManage = false, uploadMode = "local" }: {
+export function Library({ initialStudies, initialCollections = [], initialTaxonomy = [], loadError = false, canManage = false, uploadMode = "local", privateUploads = false }: {
   initialStudies: Study[];
   initialCollections?: StudyCollection[];
+  initialTaxonomy?: TaxonomyEntry[];
   loadError?: boolean;
   canManage?: boolean;
   uploadMode?: AudioMode;
+  privateUploads?: boolean;
 }) {
   const [studies, setStudies] = useState(initialStudies);
   const [collections, setCollections] = useState(initialCollections);
+  const [taxonomy, setTaxonomy] = useState(initialTaxonomy);
   const [route, setRoute] = useState<{ page: string; id?: string }>({ page: "biblioteca" });
   const [returnPage, setReturnPage] = useState("biblioteca");
   const [search, setSearch] = useState("");
   const [topic, setTopic] = useState("");
   const [subtopic, setSubtopic] = useState("");
-  const [trackId, setTrackId] = useState(() => (initialStudies.find((study) => study.document && study.audio)
-    || initialStudies.find((study) => study.audio))?.id);
+  const [trackId, setTrackId] = useState(() => (initialStudies.find((study) => study.published && study.document && study.audio)
+    || initialStudies.find((study) => study.published && study.audio))?.id);
   const [playing, setPlaying] = useState(false);
   const [queueId, setQueueId] = useState<string>();
   const [editing, setEditing] = useState<Study | null | undefined>();
@@ -59,7 +63,8 @@ export function Library({ initialStudies, initialCollections = [], loadError = f
   const shouldPlay = useRef(false);
   const track = studies.find((study) => study.id === trackId && study.audio);
   const queue = collections.find((item) => item.id === queueId);
-  const audioStudies = (queue ? collectionStudies(queue, studies) : studies).filter((study) => study.audio);
+  const publishedStudies = studies.filter((study) => study.published);
+  const audioStudies = (queue ? collectionStudies(queue, publishedStudies) : publishedStudies).filter((study) => study.audio);
   const activePage = navigation.find((entry) => entry.id === (route.page === "colecao" ? "colecoes" : route.page)) ?? navigation[0];
   const detail = route.page === "estudo" ? studies.find((study) => study.id === route.id) : undefined;
   const publicCollections = collections.filter((item) => canManage || item.studyIds.some((id) => studies.some((study) => study.id === id)));
@@ -159,9 +164,9 @@ export function Library({ initialStudies, initialCollections = [], loadError = f
     setStudies(next);
     if (study.document) setReaderRevision((revision) => revision + 1);
     if (!track || track.id === study.id && !study.audio) {
-      setTrackId(next.find((item) => item.audio)?.id);
+      setTrackId(next.find((item) => item.published && item.audio)?.id);
     }
-    notify(editing ? "Estudo atualizado." : "Estudo publicado.");
+    notify(!study.published ? "Rascunho salvo." : editing?.published ? "Estudo atualizado." : "Estudo publicado.");
     setEditing(undefined);
     location.hash = studyLink(study);
   }
@@ -173,7 +178,7 @@ export function Library({ initialStudies, initialCollections = [], loadError = f
       if (!result.ok) throw new Error("Não foi possível excluir o estudo.");
       const next = studies.filter((item) => item.id !== study.id);
       setStudies(next);
-      if (track?.id === study.id) setTrackId(next.find((item) => item.audio)?.id);
+      if (track?.id === study.id) setTrackId(next.find((item) => item.published && item.audio)?.id);
       location.hash = "#" + returnPage;
       notify("Estudo excluído.");
     } catch {
@@ -197,14 +202,25 @@ export function Library({ initialStudies, initialCollections = [], loadError = f
     location.hash = "#biblioteca";
   }
 
-  const collection = studies.filter((study) => activePage.id !== "audios" || study.audio);
+  function updateTaxonomy(next: TaxonomyEntry[], change: TaxonomyChange) {
+    setTaxonomy(next);
+    if (change.action !== "rename" || !change.nextName) return;
+    const name = change.nextName.trim();
+    setStudies((current) => current.map((study) => {
+      if (study.category !== change.category) return study;
+      if (!change.subcategory) return { ...study, category: name };
+      return study.subcategory === change.subcategory ? { ...study, subcategory: name } : study;
+    }));
+  }
+
+  const collection = publishedStudies.filter((study) => activePage.id !== "audios" || study.audio);
   const featured = activePage.id === "biblioteca" && !search.trim() && !topic && !subtopic
-    ? studies.find((study) => study.document) || studies[0] : undefined;
+    ? publishedStudies.find((study) => study.document) || publishedStudies[0] : undefined;
   const query = normalize(search.trim());
   const visible = collection.filter((study) => study.id !== featured?.id && (!topic || topic === study.category)
     && (!subtopic || subtopic === study.subcategory)
     && (!query || normalize([study.title, study.category, study.subcategory, ...study.tags, study.summary, study.notes].join(" ")).includes(query)));
-  const topics = [...new Set(studies.map((study) => study.category))].sort((a, b) => a.localeCompare(b, "pt-BR"));
+  const topics = [...new Set([...studies, ...taxonomy].map((study) => study.category).filter(Boolean))].sort((a, b) => a.localeCompare(b, "pt-BR"));
   const filters = topics.filter((name) => collection.some((study) => study.category === name));
   const subfilters = [...new Set(collection.filter((study) => study.subcategory && (!topic || topic === study.category))
     .map((study) => study.subcategory))].sort((a, b) => a.localeCompare(b, "pt-BR"));
@@ -224,7 +240,7 @@ export function Library({ initialStudies, initialCollections = [], loadError = f
           </nav>
           <div className="sidebar-foot">
             <span className="foot-icon"><Disc3 size={18} /></span>
-            <div><strong className="block text-xs">Meu espaço</strong><small className="text-[11px] text-muted">{studies.length} {studies.length === 1 ? "estudo na coleção" : "estudos na coleção"}</small></div>
+            <div><strong className="block text-xs">Meu espaço</strong><small className="text-[11px] text-muted">{publishedStudies.length} {publishedStudies.length === 1 ? "estudo na coleção" : "estudos na coleção"}</small></div>
           </div>
         </aside>
         <div className="workspace">
@@ -233,21 +249,24 @@ export function Library({ initialStudies, initialCollections = [], loadError = f
               <Search size={18} aria-hidden />
               <input ref={input} type="search" placeholder="Buscar estudos…" aria-label="Buscar estudos" aria-keyshortcuts="/" value={search} onChange={(event) => {
                 setSearch(event.target.value);
-                if (route.page === "estudo" || route.page === "colecao") location.hash = "#biblioteca";
+                if (route.page === "estudo" || route.page === "colecao" || route.page === "organizar") location.hash = "#biblioteca";
               }} />
             </div>
             {canManage && <div className="admin-controls flex shrink-0 items-center gap-2">
               <button className="button primary" type="button" onClick={() => setEditing(null)}><Plus size={16} />Novo estudo</button>
+              <a className="button secondary admin-organize" href="#organizar" aria-label="Organizar biblioteca" title="Organizar biblioteca"><FolderCog size={16} /><span>Organizar</span></a>
               <form action={leave}><button type="submit" className="button secondary">Sair</button></form>
             </div>}
           </div>
           <main className="main">
             {loadError ? <div className="empty"><h1 className="text-lg font-bold">Não foi possível carregar os estudos</h1><p>Verifique a configuração do banco de dados e atualize a página.</p></div> :
+              route.page === "organizar" && canManage ? <Organization taxonomy={taxonomy} drafts={studies.filter((study) => !study.published)}
+                editDraft={setEditing} onTaxonomyChange={updateTaxonomy} /> :
               route.page === "colecoes" ? <CollectionGrid
                 collections={publicCollections.filter((item) => !query || normalize(item.title + " " + item.description).includes(query))}
-                studies={studies} onCreate={canManage ? () => setCollectionEditing(null) : undefined} /> :
+                studies={publishedStudies} onCreate={canManage ? () => setCollectionEditing(null) : undefined} /> :
               route.page === "colecao" ? <CollectionView
-                collection={publicCollections.find((item) => item.id === route.id)} studies={studies}
+                collection={publicCollections.find((item) => item.id === route.id)} studies={publishedStudies}
                 onEdit={canManage ? setCollectionEditing : undefined} onPlayFirst={playCollection}
                 playButton={(study, item) => playButton(study, false, item)} /> :
               route.page === "estudo" ? (
@@ -256,7 +275,7 @@ export function Library({ initialStudies, initialCollections = [], loadError = f
                   {detail ? <>
                     <header className="detail-header">
                       <div className="min-w-0">
-                        <span className="topic">{detail.category}{detail.subcategory && " · " + detail.subcategory}</span>
+                        <span className="topic">{!detail.published ? "Rascunho" : detail.category}{detail.subcategory && " · " + detail.subcategory}</span>
                         <h1>{detail.title}</h1>
                         {detail.summary && <p className="text-muted">{detail.summary}</p>}
                         <div className="mt-5 flex flex-wrap gap-2">
@@ -278,6 +297,16 @@ export function Library({ initialStudies, initialCollections = [], loadError = f
                       {!detail.document && <div className="detail-cover"><Cover study={detail} /></div>}
                     </header>
                     {detail.document && <DocumentReader key={detail.document + ":" + readerRevision} url={detail.document} title={detail.title} />}
+                    {Object.keys(detail.attachments).length > 0 && <section className="mt-6" aria-label="Documentos anexados">
+                      <h2 className="section-title mb-3">Documentos</h2>
+                      <ul className="grid gap-2">
+                        {Object.entries(detail.attachments).map(([kind, attachment]) => (
+                          <li key={kind}><a className="collection-track hover:border-white/35" href={attachment.url + (kind === "pdf" ? "#toolbar=0" : "")}
+                            target="_blank" rel="noopener"><FileText size={18} aria-hidden /><span className="min-w-0 flex-1 break-words">{attachment.name}</span>
+                            <span className="topic">{kind.toUpperCase()}</span><ArrowUpRight size={16} aria-hidden /></a></li>
+                        ))}
+                      </ul>
+                    </section>}
                     {detail.notes && <section className="mt-6 max-w-3xl pb-5"><h2 className="section-title mb-3">Anotações</h2><div className="whitespace-pre-wrap break-words text-base leading-relaxed text-muted">{detail.notes}</div></section>}
                   </> : <div className="empty">Estudo não encontrado.</div>}
                 </article>
@@ -337,9 +366,10 @@ export function Library({ initialStudies, initialCollections = [], loadError = f
       </div>
       <Player player={player} track={track} queueSize={audioStudies.length} onPlaying={setPlaying} onStep={step}
         queueTitle={queue?.title} onError={() => notify("Não foi possível reproduzir este áudio.")} />
-      {canManage && editing !== undefined && <StudyEditor study={editing || undefined} topics={topics} uploadMode={uploadMode} onClose={() => setEditing(undefined)} onSave={save} />}
+      {canManage && editing !== undefined && <StudyEditor study={editing || undefined} topics={topics} taxonomy={taxonomy}
+        uploadMode={uploadMode} privateUploads={privateUploads} onClose={() => setEditing(undefined)} onSave={save} />}
       {canManage && collectionEditing !== undefined && <CollectionEditor collection={collectionEditing || undefined}
-        studies={studies} onClose={() => setCollectionEditing(undefined)} onSave={saveCollection} onDelete={removeCollection} />}
+        studies={publishedStudies} onClose={() => setCollectionEditing(undefined)} onSave={saveCollection} onDelete={removeCollection} />}
       {notice && <div className="toast" role="status">{notice}</div>}
     </>
   );

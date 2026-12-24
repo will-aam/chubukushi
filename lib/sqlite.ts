@@ -30,6 +30,9 @@ export function sqlite() {
       PRIMARY KEY (collection_id, study_id), UNIQUE (collection_id, position)
     );
     CREATE INDEX IF NOT EXISTS collection_entries_study_id ON collection_entries(study_id);
+    CREATE TABLE IF NOT EXISTS taxonomy_entries (
+      category TEXT NOT NULL, subcategory TEXT NOT NULL DEFAULT '', PRIMARY KEY(category, subcategory)
+    );
   `);
   db.exec("BEGIN IMMEDIATE");
   try {
@@ -40,6 +43,10 @@ export function sqlite() {
     const columns = new Set(db.prepare("PRAGMA table_info(studies)").all().map((column) => column.name));
     if (!columns.has("subcategory")) db.exec("ALTER TABLE studies ADD COLUMN subcategory TEXT NOT NULL DEFAULT ''");
     if (!columns.has("tags")) db.exec("ALTER TABLE studies ADD COLUMN tags TEXT NOT NULL DEFAULT ''");
+    if (!columns.has("published")) db.exec("ALTER TABLE studies ADD COLUMN published INTEGER NOT NULL DEFAULT 1");
+    for (const column of ["pdfFile", "pdfName", "docxFile", "docxName"]) {
+      if (!columns.has(column)) db.exec('ALTER TABLE studies ADD COLUMN "' + column + '" TEXT');
+    }
     db.exec("COMMIT");
   } catch (error) {
     db.exec("ROLLBACK");

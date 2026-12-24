@@ -50,4 +50,8 @@ Em **Capa do estudo**, escolha Aprendizagem, Ideias, Tecnologia, Áudio ou Liqui
 
 Na aba **Conteúdo**, classifique o estudo por categoria, subcategoria e tags separadas por vírgula. Em **Séries e playlists → Nova coleção**, escolha o tipo e adicione estudos na ordem desejada. Você pode reordenar, editar ou excluir a coleção pelo painel. Visitantes podem explorar as coleções publicadas e ouvir os áudios na sequência.
 
+Em **Organizar**, crie ou renomeie categorias e subcategorias e continue rascunhos. Renomear atualiza os estudos que usam a classificação. Para excluir uma categoria em uso, mova os estudos primeiro.
+
+Use **Salvar rascunho** com o título e o que já tiver preenchido. A aba **Documentos** aceita um PDF e um DOCX de até 10 MB cada. Para anexos e mídia privados na Vercel, conecte um Blob privado com o prefixo `PRIVATE_BLOB` e habilite `PRIVATE_BLOB_READ_WRITE_TOKEN`. O site controla o acesso aos arquivos de acordo com a publicação do estudo.
+
 O disco em `data/audio/` continua disponível para desenvolvimento local. Em produção, o Vercel Blob no plano Hobby opera dentro da [franquia gratuita](https://vercel.com/docs/vercel-blob/usage-and-pricing).
