@@ -1,8 +1,8 @@
 "use client";
 
 import Image from "next/image";
-import { Check, ImagePlus } from "lucide-react";
-import { useEffect, useState } from "react";
+import { Check, ImagePlus, Trash2 } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { coverImage, coverPreset, coverPresets } from "../lib/cover-options";
 
 export function CoverPicker({ current, disabled, canUpload }: {
@@ -11,6 +11,7 @@ export function CoverPicker({ current, disabled, canUpload }: {
   canUpload: boolean;
 }) {
   const preset = coverPreset(current);
+  const fileInput = useRef<HTMLInputElement>(null);
   const [choice, setChoice] = useState<string>(preset?.id ?? (current ? "keep" : "none"));
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<string>();
@@ -22,6 +23,23 @@ export function CoverPicker({ current, disabled, canUpload }: {
   }, [file]);
 
   const currentImage = current && !preset ? coverImage(current) : null;
+
+  function clearSelectedFile() {
+    setFile(null);
+    setPreview(undefined);
+    if (fileInput.current) fileInput.current.value = "";
+  }
+
+  function removeImage() {
+    if (choice === "custom" && file) {
+      clearSelectedFile();
+      setChoice(currentImage ? "keep" : preset?.id ?? "none");
+    } else if (choice === "keep" && currentImage) {
+      clearSelectedFile();
+      setChoice("none");
+    }
+  }
+
   return (
     <fieldset className="cover-picker" disabled={disabled}>
       <legend>Capa do estudo</legend>
@@ -44,16 +62,41 @@ export function CoverPicker({ current, disabled, canUpload }: {
       </div>
       {canUpload && <div className="cover-upload">
         <label htmlFor="cover-file"><ImagePlus size={16} aria-hidden />Enviar imagem <small>JPG, PNG, WebP ou AVIF · até 5 MB</small></label>
-        <input id="cover-file" name="coverFile" type="file" accept=".jpg,.jpeg,.png,.webp,.avif"
+        <input ref={fileInput} id="cover-file" name="coverFile" type="file" accept=".jpg,.jpeg,.png,.webp,.avif"
           onChange={(event) => {
             const next = event.target.files?.[0] ?? null;
             setFile(next);
+            if (!next) setPreview(undefined);
             if (next) setChoice("custom");
             else if (choice === "custom") setChoice(preset?.id ?? (current ? "keep" : "none"));
           }} />
       </div>}
-      {((choice === "custom" && file && preview) || (choice === "keep" && currentImage)) &&
-        <div className="cover-preview"><Image src={(choice === "custom" ? preview : currentImage)!} alt="Prévia da capa" fill sizes="120px" unoptimized /></div>}
+      {((choice === "custom" && file && preview) || (choice === "keep" && currentImage)) && (
+        <div className="cover-preview-row">
+          <div className="cover-preview">
+            <Image src={(choice === "custom" ? preview : currentImage)!} alt="Prévia da capa" fill sizes="120px" unoptimized />
+          </div>
+          <div className="cover-preview-meta">
+            {choice === "custom" && file ? (
+              <>
+                <span className="max-w-full truncate text-xs text-white" title={file.name}>{file.name}</span>
+                {currentImage && <small className="text-xs text-muted">Ao salvar, a imagem anterior será excluída automaticamente.</small>}
+              </>
+            ) : (
+              <span className="text-xs text-muted">Imagem anexada atualmente</span>
+            )}
+            <button type="button" className="chip chip-danger" onClick={removeImage}>
+              <Trash2 size={14} aria-hidden />
+              {choice === "custom" ? "Remover imagem" : "Excluir imagem"}
+            </button>
+          </div>
+        </div>
+      )}
+      {currentImage && choice !== "keep" && choice !== "custom" && (
+        <p className="mt-2 text-xs text-muted">
+          {choice === "none" ? "A imagem atual será excluída do armazenamento ao salvar." : "A imagem enviada anteriormente será excluída ao salvar."}
+        </p>
+      )}
     </fieldset>
   );
 }

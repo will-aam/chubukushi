@@ -103,5 +103,8 @@ export async function putR2Object(key: string, body: Uint8Array | Buffer, conten
 
 export async function deleteR2Object(key: string) {
   const { client } = getClient();
-  await client.fetch(r2EndpointUrl(key).toString(), { method: "DELETE" });
+  const response = await client.fetch(r2EndpointUrl(key).toString(), { method: "DELETE" });
+  if (!response.ok && response.status !== 404) {
+    throw new Error(`Falha ao excluir objeto no R2 (HTTP ${response.status}).`);
+  }
 }

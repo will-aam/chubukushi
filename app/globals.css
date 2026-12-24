@@ -205,6 +205,11 @@ button:disabled { cursor: default; opacity: .45; }
 .cover-upload { margin-top: 7px; }
 .editor .cover-upload label { display: flex; align-items: center; flex-wrap: wrap; column-gap: 5px; margin-bottom: 4px; }
 .cover-preview { width: 120px; aspect-ratio: 1.73; margin-top: 7px; }
+.cover-preview-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 9px; }
+.cover-preview-row .cover-preview { margin-top: 0; flex: none; }
+.cover-preview-meta { display: grid; gap: 6px; min-width: 0; justify-items: start; }
+.chip-danger { display: inline-flex; align-items: center; gap: 5px; border-color: #6b252c; color: #ffb3b7; background: #261417; }
+.chip-danger:hover { border-color: #d9414b; color: #fff; background: #3b171d; }
 .organization-grid { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); align-items: start; gap: 14px; }
 .organization-panel { min-width: 0; padding: clamp(13px, 3vw, 24px); border: 1px solid var(--line); border-radius: 14px; background: #151515; }
 .organization-panel h2 { display: flex; align-items: center; gap: 8px; }
