@@ -1,6 +1,5 @@
 import type { Metadata, Viewport } from "next";
 import "@fontsource-variable/manrope";
-import "react-h5-audio-player/lib/styles.css";
 import "./globals.css";
 import { PWAUpdater } from "../components/pwa-updater";
 import { withPwaVersion } from "../lib/pwa";

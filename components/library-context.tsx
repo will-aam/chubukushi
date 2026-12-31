@@ -5,14 +5,13 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import type AudioPlayer from "react-h5-audio-player";
 import {
   Disc3, FolderCog, Headphones, LibraryBig, ListMusic, Pause, Play, Plus, Search, X,
 } from "lucide-react";
 import type { SavedStudy, Study, StudyCollection, TaxonomyEntry } from "../lib/types";
 import type { AudioMode } from "../lib/audio-formats";
 import { studyLink } from "./cover";
-import { Player } from "./player";
+import { Player, type PlayerHandle } from "./player";
 import { StudyEditor } from "./study-editor";
 import { CollectionEditor } from "./collection-editor";
 import { collectionLink, collectionStudies } from "./collection-view";
@@ -115,7 +114,7 @@ export function LibraryShell({
   const [collectionEditing, setCollectionEditing] = useState<StudyCollection | null | undefined>();
   const [notice, setNotice] = useState("");
   const [readerRevision, setReaderRevision] = useState(0);
-  const player = useRef<AudioPlayer>(null);
+  const player = useRef<PlayerHandle>(null);
   const input = useRef<HTMLInputElement>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const shouldPlay = useRef(false);

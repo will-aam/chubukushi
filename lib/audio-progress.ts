@@ -1,6 +1,10 @@
 const PROGRESS_KEY = "chubukushi:audio-progress";
 const LAST_TRACK_KEY = "chubukushi:last-track";
+const SPEED_KEY = "chubukushi:audio-speed";
+const VOLUME_KEY = "chubukushi:audio-volume";
 const MAX_ENTRIES = 100;
+
+export const PLAYBACK_SPEEDS = [1, 1.25, 1.5, 1.75, 2, 0.75] as const;
 
 type ProgressEntry = {
   time: number;
@@ -99,4 +103,61 @@ export function writeLastTrackId(studyId: string | undefined): void {
   } catch {
     // Ignore storage quota or privacy-mode errors.
   }
+}
+
+export function readPlaybackSpeed(): number {
+  if (typeof window === "undefined") return 1;
+  try {
+    const raw = window.localStorage.getItem(SPEED_KEY);
+    if (!raw) return 1;
+    const parsed = Number(raw);
+    return (PLAYBACK_SPEEDS as readonly number[]).includes(parsed) ? parsed : 1;
+  } catch {
+    return 1;
+  }
+}
+
+export function writePlaybackSpeed(rate: number): void {
+  if (typeof window === "undefined") return;
+  try {
+    if ((PLAYBACK_SPEEDS as readonly number[]).includes(rate)) {
+      window.localStorage.setItem(SPEED_KEY, String(rate));
+    }
+  } catch {
+    // Ignore storage quota or privacy-mode errors.
+  }
+}
+
+export function readPlaybackVolume(): number {
+  if (typeof window === "undefined") return 0.8;
+  try {
+    const raw = window.localStorage.getItem(VOLUME_KEY);
+    if (raw === null) return 0.8;
+    const parsed = Number(raw);
+    if (!Number.isFinite(parsed)) return 0.8;
+    return Math.min(1, Math.max(0, parsed));
+  } catch {
+    return 0.8;
+  }
+}
+
+export function writePlaybackVolume(volume: number): void {
+  if (typeof window === "undefined") return;
+  try {
+    if (!Number.isFinite(volume)) return;
+    window.localStorage.setItem(VOLUME_KEY, String(Math.min(1, Math.max(0, volume))));
+  } catch {
+    // Ignore storage quota or privacy-mode errors.
+  }
+}
+
+export function formatAudioTime(seconds: number): string {
+  if (!Number.isFinite(seconds) || seconds <= 0) return "00:00";
+  const whole = Math.floor(seconds);
+  const hours = Math.floor(whole / 3600);
+  const minutes = Math.floor((whole % 3600) / 60);
+  const secs = whole % 60;
+  const mm = String(minutes).padStart(2, "0");
+  const ss = String(secs).padStart(2, "0");
+  return hours > 0 ? `${hours}:${mm}:${ss}` : `${mm}:${ss}`;
 }
