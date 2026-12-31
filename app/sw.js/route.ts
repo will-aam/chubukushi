@@ -45,7 +45,6 @@ self.addEventListener("install", (event) => {
           }
         })
       );
-      await self.skipWaiting();
     })()
   );
 });
@@ -63,6 +62,10 @@ self.addEventListener("activate", (event) => {
 });
 
 self.addEventListener("message", (event) => {
+  if (event.data?.type === "SKIP_WAITING") {
+    event.waitUntil(self.skipWaiting());
+    return;
+  }
   if (event.data?.type === "CLEAR_CACHES") {
     event.waitUntil(
       caches.keys().then((keys) => Promise.all(keys.map((key) => caches.delete(key))))

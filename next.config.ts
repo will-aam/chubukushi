@@ -10,6 +10,7 @@ const config: NextConfig = {
   devIndicators: false,
   env: {
     PWA_BUILD_ID: pwaBuildId,
+    NEXT_PUBLIC_PWA_BUILD_ID: pwaBuildId,
   },
   images: {
     formats: ["image/avif", "image/webp"],
