@@ -11,6 +11,18 @@ const config: NextConfig = {
   env: {
     PWA_BUILD_ID: pwaBuildId,
   },
+  images: {
+    formats: ["image/avif", "image/webp"],
+    minimumCacheTTL: 2678400,
+    deviceSizes: [640, 750, 828, 1080, 1200, 1600],
+    imageSizes: [48, 64, 96, 128, 256, 384],
+    localPatterns: [
+      { pathname: "/assets/**", search: "" },
+      { pathname: "/logo.png", search: "" },
+      { pathname: "/capas/**", search: "" },
+      { pathname: "/arquivos/*/cover" },
+    ],
+  },
   async headers() {
     return [
       {

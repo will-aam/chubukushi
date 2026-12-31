@@ -424,7 +424,7 @@ export function LibraryShell({
       <div className={isReadingDocument ? "shell shell-reading" : "shell"}>
         <aside className="sidebar" aria-label="Navegação principal">
           <Link className="brand" href="/#biblioteca" onClick={() => navigateToSection("biblioteca")} aria-label="Chubukushi, início">
-            <span className="brand-mark"><Image src="/logo.png" alt="" width={42} height={42} /></span>
+            <span className="brand-mark"><Image src="/logo.png" alt="" width={42} height={42} sizes="42px" /></span>
             <span className="brand-name"><strong>Chubukushi</strong><small>DIÁRIO DE ESTUDOS</small></span>
           </Link>
           <nav className="navigation" aria-label="Seções da biblioteca">

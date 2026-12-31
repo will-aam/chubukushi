@@ -189,7 +189,7 @@ describe("draft privacy (route handlers)", () => {
       { params: Promise.resolve({ file: PUB_COVER }) },
     );
     assert.equal(pubCoverResp.status, 200);
-    assert.equal(pubCoverResp.headers.get("Cache-Control"), "private, no-store");
+    assert.equal(pubCoverResp.headers.get("Cache-Control"), "public, max-age=31536000, immutable");
   });
 });
 

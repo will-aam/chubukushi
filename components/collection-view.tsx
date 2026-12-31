@@ -77,7 +77,7 @@ export function CollectionView({ collection, studies, onEdit, onPlayFirst, playB
         {entries.length ? <ol className="collection-tracks">
           {entries.map((study, index) => <li key={study.id} className="collection-track">
             <span className="collection-position">{index + 1}</span>
-            <div className="collection-cover"><Cover study={study} /></div>
+            <div className="collection-cover"><Cover study={study} variant="thumb" /></div>
             <div className="min-w-0 flex-1">
               <Link href={studyLink(study)} className="break-words font-extrabold hover:underline">{study.title}</Link>
               <p className="text-xs text-muted">{study.category}{study.subcategory && " · " + study.subcategory}</p>

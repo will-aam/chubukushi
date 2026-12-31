@@ -24,17 +24,31 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
     if (r2Key) {
       if (!r2Configured()) return missing();
       if (kind !== "docx") {
+        const isPublicCover = kind === "cover" && files.published;
         if (request.method === "HEAD") {
           const meta = await headR2Object(r2Key);
           if (!meta) return missing();
           const headers = new Headers({
             ...responseHeaders,
+            "Cache-Control": isPublicCover ? "public, max-age=31536000, immutable" : "private, no-store",
             "Content-Type": meta.contentType || "application/octet-stream",
             "Content-Length": String(meta.size),
             "Accept-Ranges": "bytes",
           });
           if (kind === "pdf") headers.set("Content-Disposition", "inline");
           return new Response(null, { status: 200, headers });
+        }
+        if (isPublicCover) {
+          const source = await fetchR2Object(r2Key);
+          if (!source) return missing();
+          const headers = new Headers({
+            "Content-Type": source.headers.get("content-type") || "application/octet-stream",
+            "Cache-Control": "public, max-age=31536000, immutable",
+            "X-Content-Type-Options": "nosniff",
+          });
+          const length = source.headers.get("content-length");
+          if (length) headers.set("Content-Length", length);
+          return new Response(source.body, { status: 200, headers });
         }
         const expiresSeconds = files.published ? 3600 : 300;
         const signedUrl = await signR2ReadUrl(r2Key, {

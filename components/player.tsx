@@ -227,7 +227,7 @@ export function Player({ player, track, queueSize, queueTitle, onPlaying, onStep
   return (
     <footer className={"player-bar" + (expanded ? " player-expanded" : "")} aria-label="Player de áudio">
       <div className="player-track flex min-w-0 items-center gap-3">
-        <Link href={track ? studyLink(track) : "/#biblioteca"} className="now-cover" aria-label={track ? "Ler anotações de " + track.title : "Ir à biblioteca"}><Cover study={track} /></Link>
+        <Link href={track ? studyLink(track) : "/#biblioteca"} className="now-cover" aria-label={track ? "Ler anotações de " + track.title : "Ir à biblioteca"}><Cover study={track} variant="thumb" /></Link>
         <div className="min-w-0">
           <Link href={track ? studyLink(track) : "/#biblioteca"} className="block truncate text-xs font-extrabold hover:underline">{track?.title || "Selecione um resumo"}</Link>
           <span className="block truncate text-[11px] text-muted">{queueTitle || track?.category || "Seu player de estudos"}</span>

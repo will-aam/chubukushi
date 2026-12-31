@@ -4,8 +4,9 @@ import { canReadLocalFile } from "../../../lib/studies";
 
 export async function GET(_request: Request, context: { params: Promise<{ file: string }> }) {
   const { file } = await context.params;
-  if (!await isAdmin() && !await canReadLocalFile("cover", file)) return new Response(null, { status: 404 });
+  const isPublic = await canReadLocalFile("cover", file);
+  if (!isPublic && !(await isAdmin())) return new Response(null, { status: 404 });
   const response = await serveCover(file);
-  response.headers.set("Cache-Control", "private, no-store");
+  if (!isPublic) response.headers.set("Cache-Control", "private, no-store");
   return response;
 }
