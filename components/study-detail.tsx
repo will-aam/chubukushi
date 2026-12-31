@@ -119,7 +119,7 @@ export function StudyDetail({ studyId, initialStudy }: {
           </div>
           {!detail.document && <div className="detail-cover"><Cover study={detail} variant="detail" /></div>}
         </header>
-        {detail.document && <DocumentReader key={detail.document + ":" + readerRevision} url={detail.document} title={detail.title} />}
+        {detail.document && <DocumentReader key={detail.document + ":" + readerRevision} studyId={detail.id} url={detail.document} title={detail.title} />}
         {Object.keys(detail.attachments).length > 0 && <section className="mt-6" aria-label="Documentos anexados">
           <h2 className="section-title mb-3">Documentos</h2>
           <ul className="grid gap-2">

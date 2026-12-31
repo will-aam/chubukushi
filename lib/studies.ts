@@ -143,6 +143,27 @@ export async function getDocument(id: string, includeDrafts = false) {
   `).get(id, Number(includeDrafts)) as { html: string } | undefined;
 }
 
+export async function updateStudyDocument(id: string, html: string): Promise<boolean> {
+  if (process.env.DATABASE_URL) {
+    const exists = await prisma().study.findUnique({ where: { id }, select: { id: true } });
+    if (!exists) return false;
+    await prisma().studyDocument.upsert({
+      where: { studyId: id },
+      create: { studyId: id, html },
+      update: { html },
+    });
+    return true;
+  }
+  const db = sqlite();
+  const exists = db.prepare("SELECT 1 FROM studies WHERE id = ?").get(id);
+  if (!exists) return false;
+  db.prepare(`
+    INSERT INTO study_documents (study_id, html) VALUES (?, ?)
+    ON CONFLICT(study_id) DO UPDATE SET html = excluded.html
+  `).run(id, html);
+  return true;
+}
+
 export async function getStudyFiles(id: string, includeDrafts: boolean) {
   if (process.env.DATABASE_URL) {
     return prisma().study.findFirst({ where: { id, published: includeDrafts ? undefined : true }, select: fileFields });

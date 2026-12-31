@@ -1,6 +1,7 @@
 import { getDocument } from "../../../lib/studies";
 import { databaseError } from "../../../lib/study-http";
 import { isAdmin } from "../../../lib/admin";
+import { instrumentInlineEditing } from "../../../lib/document-editor";
 
 const darkPalette = `<style>
 :root {
@@ -52,13 +53,66 @@ const reportLayout = `<script>
 })();
 </script>`;
 
+const inlineEditAssets = `<style>
+[data-chub-edit] {
+  border-radius: 3px;
+  cursor: text;
+  transition: outline-color 120ms ease, background-color 120ms ease;
+}
+[data-chub-edit]:hover {
+  outline: 1px dashed rgba(255, 88, 93, 0.72);
+  outline-offset: 2px;
+  background-color: rgba(255, 88, 93, 0.08);
+}
+[data-chub-edit]:focus {
+  outline: 2px solid #ff585d;
+  outline-offset: 2px;
+  background-color: rgba(255, 88, 93, 0.14);
+}
+</style><script>
+(() => {
+  if (window.parent === window) return;
+  document.addEventListener('click', (event) => {
+    const target = event.target instanceof Element ? event.target.closest('[data-chub-edit]') : null;
+    if (!target) return;
+    if (target.closest('a')) event.preventDefault();
+  }, true);
+  document.addEventListener('input', (event) => {
+    const target = event.target instanceof Element ? event.target.closest('[data-chub-edit]') : null;
+    if (!target) return;
+    const id = Number(target.getAttribute('data-chub-edit'));
+    if (!Number.isInteger(id)) return;
+    parent.postMessage({ type: 'chubukushi:edit', id, text: target.textContent || '' }, '*');
+  });
+  document.addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter') return;
+    const target = event.target instanceof Element ? event.target.closest('[data-chub-edit]') : null;
+    if (!target) return;
+    event.preventDefault();
+    if (target instanceof HTMLElement) target.blur();
+  });
+  document.addEventListener('paste', (event) => {
+    const target = event.target instanceof Element ? event.target.closest('[data-chub-edit]') : null;
+    if (!target || !event.clipboardData) return;
+    event.preventDefault();
+    const plain = event.clipboardData.getData('text/plain');
+    if (typeof document.execCommand === 'function') {
+      document.execCommand('insertText', false, plain);
+    }
+  });
+})();
+</script>`;
+
 export async function GET(request: Request, context: { params: Promise<{ id: string }> }) {
   try {
-    const document = await getDocument((await context.params).id, await isAdmin());
+    const admin = await isAdmin();
+    const document = await getDocument((await context.params).id, admin);
     if (!document) return new Response("Documento não encontrado.", { status: 404 });
     const embedded = new URL(request.url).searchParams.get("embed") === "1";
+    const editMode = embedded && admin && new URL(request.url).searchParams.get("edit") === "1";
     const styles = darkPalette + (embedded ? embeddedLayout : "");
-    let html = document.html
+    let html = editMode ? instrumentInlineEditing(document.html) : document.html;
+    html = html
       .replace(/<link\b[^>]+fonts\.(?:googleapis|gstatic)\.com[^>]*>/gi, "")
       .replace(/<script\b[^>]*\bsrc\s*=\s*(?:"https?:\/\/[^"]*"|'https?:\/\/[^']*'|https?:\/\/[^\s>]+)[^>]*>\s*<\/script>/gi, "");
     if (/<\/head>/i.test(html)) html = html.replace(/<\/head>/i, (closingTag) => styles + closingTag);
@@ -66,8 +120,9 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
     else html = html.replace(/^(\s*(?:<!doctype[^>]*>\s*)?(?:<html[^>]*>\s*)?)/i, (opening) => opening + "<head>" + styles + "</head>");
 
     if (embedded) {
-      if (/<\/body>/i.test(html)) html = html.replace(/<\/body>/i, (closingTag) => reportLayout + closingTag);
-      else html += reportLayout;
+      const footerScripts = reportLayout + (editMode ? inlineEditAssets : "");
+      if (/<\/body>/i.test(html)) html = html.replace(/<\/body>/i, (closingTag) => footerScripts + closingTag);
+      else html += footerScripts;
     }
     return new Response(html, { headers: {
       "Content-Type": "text/html; charset=utf-8",

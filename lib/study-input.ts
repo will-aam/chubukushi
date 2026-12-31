@@ -3,6 +3,19 @@ export const notesRequired = "Adicione anotações, um documento ou um resumo em
 
 export class InputError extends Error {}
 
+export function validateStudyDocumentHtml(html: string): string {
+  if (typeof html !== "string" || !html) {
+    throw new InputError("Selecione um documento HTML completo.");
+  }
+  if (new TextEncoder().encode(html).byteLength > documentLimit) {
+    throw new InputError("O documento HTML deve ter até 2 MB.");
+  }
+  if (html.includes("\0") || !/<(?:!doctype\s+html\b|html[\s>]|head[\s>]|body[\s>])/i.test(html)) {
+    throw new InputError("Selecione um documento HTML completo.");
+  }
+  return html;
+}
+
 export async function readStudyDocument(file: File) {
   if (!/\.html?$/i.test(file.name) || !file.size || file.size > documentLimit) {
     throw new InputError("Selecione um arquivo .html ou .htm de até 2 MB.");
@@ -15,8 +28,5 @@ export async function readStudyDocument(file: File) {
     throw new InputError("Salve o HTML com codificação UTF-8 e tente novamente.");
   }
 
-  if (html.includes("\0") || !/<(?:!doctype\s+html\b|html[\s>]|head[\s>]|body[\s>])/i.test(html)) {
-    throw new InputError("Selecione um documento HTML completo.");
-  }
-  return html;
+  return validateStudyDocumentHtml(html);
 }
