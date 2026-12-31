@@ -3,7 +3,7 @@
 import Image from "next/image";
 import { Check, ImagePlus, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { coverImage, coverPreset, coverPresets } from "../lib/cover-options";
+import { coverImage, coverPreset, coverPresets, defaultCoverPresetId } from "../lib/cover-options";
 import { compressCoverImage, formatFileSize } from "../lib/image-compression";
 
 type CompressionInfo = {
@@ -24,7 +24,7 @@ export function CoverPicker({ current, disabled, canUpload, onChange, onFileChan
   const fileInput = useRef<HTMLInputElement>(null);
   const previewUrlRef = useRef<string | null>(null);
   const selectionIdRef = useRef(0);
-  const [choice, setChoiceValue] = useState<string>(preset?.id ?? (current ? "keep" : "none"));
+  const [choice, setChoiceValue] = useState<string>(preset?.id ?? (current ? "keep" : defaultCoverPresetId));
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<string>();
   const [compressing, setCompressing] = useState(false);
@@ -65,17 +65,17 @@ export function CoverPicker({ current, disabled, canUpload, onChange, onFileChan
   function removeImage() {
     if (choice === "custom" && file) {
       clearSelectedFile();
-      setChoice(currentImage ? "keep" : preset?.id ?? "none");
+      setChoice(currentImage ? "keep" : preset?.id ?? defaultCoverPresetId);
     } else if (choice === "keep" && currentImage) {
       clearSelectedFile();
-      setChoice("none");
+      setChoice(defaultCoverPresetId);
     }
   }
 
   async function handleFileSelection(next: File | null) {
     if (!next) {
       clearSelectedFile();
-      if (choice === "custom") setChoice(preset?.id ?? (current ? "keep" : "none"));
+      if (choice === "custom") setChoice(preset?.id ?? (current ? "keep" : defaultCoverPresetId));
       return;
     }
 
@@ -134,11 +134,12 @@ export function CoverPicker({ current, disabled, canUpload, onChange, onFileChan
           </button>
         ))}
       </div>
-      <div className="cover-custom-row">
-        <button type="button" className="chip" aria-pressed={choice === "none"} onClick={() => setChoice("none")}>Sem capa</button>
-        {currentImage && <button type="button" className="chip" aria-pressed={choice === "keep"} onClick={() => setChoice("keep")}>Manter capa atual</button>}
-        {file && choice !== "custom" && <button type="button" className="chip" onClick={() => setChoice("custom")}>Usar imagem enviada</button>}
-      </div>
+      {(currentImage || (file && choice !== "custom")) && (
+        <div className="cover-custom-row">
+          {currentImage && <button type="button" className="chip" aria-pressed={choice === "keep"} onClick={() => setChoice("keep")}>Manter capa atual</button>}
+          {file && choice !== "custom" && <button type="button" className="chip" onClick={() => setChoice("custom")}>Usar imagem enviada</button>}
+        </div>
+      )}
       {canUpload && <div className="cover-upload">
         <label htmlFor="cover-file"><ImagePlus size={16} aria-hidden />Enviar imagem <small>JPG, PNG, WebP ou AVIF · até 5 MB</small></label>
         <input ref={fileInput} id="cover-file" name="coverFile" type="file" accept=".jpg,.jpeg,.png,.webp,.avif"
@@ -177,7 +178,7 @@ export function CoverPicker({ current, disabled, canUpload, onChange, onFileChan
       )}
       {currentImage && choice !== "keep" && choice !== "custom" && (
         <p className="mt-2 text-xs text-muted">
-          {choice === "none" ? "A imagem atual será excluída do armazenamento ao salvar." : "A imagem enviada anteriormente será excluída ao salvar."}
+          A imagem enviada anteriormente será excluída do armazenamento ao salvar.
         </p>
       )}
     </fieldset>

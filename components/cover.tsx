@@ -1,7 +1,7 @@
 import Image from "next/image";
-import { AudioLines, FileText } from "lucide-react";
+import { FileText } from "lucide-react";
 import type { Study } from "../lib/types";
-import { coverImage, coverPreset } from "../lib/cover-options";
+import { resolveStudyCover } from "../lib/cover-options";
 
 export type CoverVariant = "hero" | "card" | "detail" | "thumb";
 
@@ -21,19 +21,18 @@ export function Cover({ study, backdrop = false, variant }: {
   backdrop?: boolean;
   variant?: CoverVariant;
 }) {
-  const image = coverImage(study?.cover);
-  const preset = coverPreset(study?.cover);
-  if (image) {
+  if (study) {
+    const { image, isPreset } = resolveStudyCover(study.cover);
     const resolvedVariant: CoverVariant = variant ?? (backdrop ? "hero" : "card");
     const isHero = resolvedVariant === "hero";
-    const isPrivateDraft = Boolean(study && !study.published && !preset);
+    const isPrivateDraft = !study.published && !isPreset;
     const sharedProps = {
       alt: "",
       src: image,
       fill: true,
       sizes: sizesByVariant[resolvedVariant],
       quality: 75,
-      className: preset ? "cover-preset" : undefined,
+      className: isPreset ? "cover-preset" : undefined,
       unoptimized: isPrivateDraft,
       decoding: "async" as const,
     };
@@ -44,6 +43,5 @@ export function Cover({ study, backdrop = false, variant }: {
     );
   }
   if (backdrop) return null;
-  const Icon = study?.audio ? AudioLines : FileText;
-  return <span className="cover-fallback"><Icon aria-hidden size={38} strokeWidth={1.25} /></span>;
+  return <span className="cover-fallback"><FileText aria-hidden size={38} strokeWidth={1.25} /></span>;
 }

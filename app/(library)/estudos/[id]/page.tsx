@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { cache } from "react";
 import { StudyDetail } from "../../../../components/study-detail";
 import { isAdmin } from "../../../../lib/admin";
-import { coverImage } from "../../../../lib/cover-options";
+import { resolveStudyCover } from "../../../../lib/cover-options";
 import { getStudy } from "../../../../lib/studies";
 
 export const dynamic = "force-dynamic";
@@ -25,7 +25,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   }
 
   const description = buildDescription(study.summary, study.notesPreview);
-  const image = study.published ? coverImage(study.cover) : null;
+  const image = study.published ? resolveStudyCover(study.cover).image : null;
 
   return {
     title: study.title,

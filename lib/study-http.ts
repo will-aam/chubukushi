@@ -2,7 +2,7 @@ import { removeAudio, storeAudio } from "./audio";
 import { createStudy, updateStudy, type StudyChange } from "./studies";
 import { audioMode, removeStoredAudio } from "./stored-audio";
 import { InputError, readStudyDocument } from "./study-input";
-import { coverPreset } from "./cover-options";
+import { coverPreset, defaultCoverPresetId } from "./cover-options";
 import { removeCover, storeCover } from "./stored-cover";
 import { attachmentKind } from "./attachment-formats";
 import { isPrivateUploadReference, removeAttachment, storeAttachment, verifyPrivateUpload } from "./private-files";
@@ -89,7 +89,7 @@ export async function saveStudy(request: Request, id?: string) {
 
     const choice = field("coverChoice");
     let cover: string | null | undefined;
-    if (choice === "none") cover = null;
+    if (choice === "none") cover = defaultCoverPresetId;
     else if (choice === "custom") {
       const uploadedCover = field("uploadedCover");
       const file = data.get("coverFile");
@@ -102,6 +102,8 @@ export async function saveStudy(request: Request, id?: string) {
       const preset = coverPreset(choice);
       if (!preset) throw new InputError("Selecione uma capa disponível.");
       cover = preset.id;
+    } else if (!id) {
+      cover = defaultCoverPresetId;
     }
 
     const file = data.get("audio");

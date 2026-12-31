@@ -6,7 +6,7 @@ import type { RefObject } from "react";
 import AudioPlayer, { RHAP_UI } from "react-h5-audio-player";
 import { ChevronDown, ChevronUp, Pause, Play, SkipBack, SkipForward, Volume2, VolumeX } from "lucide-react";
 import type { Study } from "../lib/types";
-import { coverImage } from "../lib/cover-options";
+import { resolveStudyCover } from "../lib/cover-options";
 import { withPwaVersion } from "../lib/pwa";
 import { clearAudioProgress, readAudioProgress, writeAudioProgress } from "../lib/audio-progress";
 import { Cover, studyLink } from "./cover";
@@ -116,7 +116,7 @@ export function Player({ player, track, queueSize, queueTitle, onPlaying, onStep
       return;
     }
     const artwork: MediaImage[] = [];
-    const cover = coverImage(trackCover);
+    const cover = resolveStudyCover(trackCover).image;
     if (cover) {
       try {
         artwork.push({ src: new URL(cover, window.location.origin).href });

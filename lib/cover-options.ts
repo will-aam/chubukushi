@@ -33,8 +33,18 @@ export function isCoverBlobPath(pathname: string) {
   return pathname.startsWith("study-covers/") && isCoverFilename(pathname.slice("study-covers/".length));
 }
 
+export const defaultCoverPresetId = "audio" as const;
+export const defaultCoverImage = "/assets/vinil.webp" as const;
+
 export function coverImage(reference?: string | null) {
   if (!reference) return null;
   if (/^\/arquivos\/[a-z\d-]+\/cover\?v=[a-z\d.-]+$/i.test(reference)) return reference;
   return coverPreset(reference)?.image ?? (isCoverFilename(reference) ? "/capas/" + reference : null);
+}
+
+export function resolveStudyCover(reference?: string | null): { image: string; isPreset: boolean } {
+  const image = coverImage(reference);
+  const preset = coverPreset(reference);
+  if (image) return { image, isPreset: Boolean(preset) };
+  return { image: defaultCoverImage, isPreset: true };
 }

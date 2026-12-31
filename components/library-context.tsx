@@ -7,7 +7,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState } f
 import type { ReactNode } from "react";
 import type AudioPlayer from "react-h5-audio-player";
 import {
-  Disc3, FolderCog, Headphones, LibraryBig, ListMusic, Pause, Play, Plus, Search,
+  Disc3, FolderCog, Headphones, LibraryBig, ListMusic, Pause, Play, Plus, Search, X,
 } from "lucide-react";
 import type { SavedStudy, Study, StudyCollection, TaxonomyEntry } from "../lib/types";
 import type { AudioMode } from "../lib/audio-formats";
@@ -443,13 +443,21 @@ export function LibraryShell({
         <div className="workspace">
           <div className="floating-controls">
             <div className="search" role="search" aria-label="Biblioteca">
-              <Search size={18} aria-hidden />
+              <Search size={17} className="search-icon" aria-hidden />
               <input ref={input} type="search" placeholder="Buscar estudos…" aria-label="Buscar estudos" aria-keyshortcuts="/" value={search} onChange={(event) => {
                 setSearch(event.target.value);
                 if (activeStudyId || route.page === "colecao" || route.page === "organizar") {
                   navigateToSection("biblioteca");
                 }
               }} />
+              {search ? (
+                <button type="button" className="search-clear" aria-label="Limpar busca" onClick={() => {
+                  setSearch("");
+                  input.current?.focus();
+                }}><X size={13} strokeWidth={2.5} aria-hidden /></button>
+              ) : (
+                <kbd className="search-kbd" aria-hidden>/</kbd>
+              )}
             </div>
             {canManage && <div className="admin-controls flex shrink-0 items-center gap-2">
               <button className="button primary" type="button" onClick={() => { void openEditor(null); }}><Plus size={16} />Novo estudo</button>

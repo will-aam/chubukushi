@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { attachmentLimit } from "../lib/attachment-formats";
 import { audioLimit } from "../lib/audio-formats";
-import { coverLimit } from "../lib/cover-options";
+import { coverLimit, defaultCoverImage, defaultCoverPresetId, resolveStudyCover } from "../lib/cover-options";
 import { matchesFileSignature } from "../lib/file-signatures";
 import { privateUploadRules } from "../lib/private-files";
 import { r2ObjectKey, toR2Reference } from "../lib/r2-ref";
@@ -167,5 +167,23 @@ describe("readStudyDocument", () => {
       () => readStudyDocument(new File([new Uint8Array(documentLimit + 1)], "grande.html")),
       InputError,
     );
+  });
+});
+
+describe("cover-options", () => {
+  it("uses the vinyl audio cover as the default fallback", () => {
+    assert.equal(defaultCoverPresetId, "audio");
+    assert.equal(defaultCoverImage, "/assets/vinil.webp");
+    assert.deepEqual(resolveStudyCover(null), { image: "/assets/vinil.webp", isPreset: true });
+    assert.deepEqual(resolveStudyCover(undefined), { image: "/assets/vinil.webp", isPreset: true });
+    assert.deepEqual(resolveStudyCover(""), { image: "/assets/vinil.webp", isPreset: true });
+  });
+
+  it("preserves explicit presets and private cover URLs", () => {
+    assert.deepEqual(resolveStudyCover("ideias"), { image: "/assets/sistemas.webp", isPreset: true });
+    assert.deepEqual(resolveStudyCover(`/arquivos/${uuid}/cover?v=1`), {
+      image: `/arquivos/${uuid}/cover?v=1`,
+      isPreset: false,
+    });
   });
 });
