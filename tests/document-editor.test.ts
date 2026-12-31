@@ -106,6 +106,25 @@ describe("document-editor helpers", () => {
     assert.doesNotMatch(instrumented, /IGNORAR SVG<\/text><\/span>/);
   });
 
+  it("applies multiple simultaneous inline edits without breaking HTML structure", () => {
+    const blocks = extractEditableBlocks(SAMPLE_HTML);
+    const h1 = blocks.find((b) => b.tag === "h1");
+    const paragraph = blocks.find((b) => b.text === "Texto inicial do parágrafo principal.");
+    const td = blocks.find((b) => b.tag === "td");
+    assert.ok(h1 && paragraph && td);
+
+    const updated = applyTextBlockEdits(SAMPLE_HTML, {
+      [h1.id]: "Título Revisado",
+      [paragraph.id]: "Parágrafo revisado com sucesso.",
+      [td.id]: "Célula revisada",
+    });
+
+    assert.match(updated, /<h1>Título Revisado<\/h1>/);
+    assert.match(updated, /<p class="lede">Parágrafo revisado com sucesso\.<\/p>/);
+    assert.match(updated, /<td>Célula revisada<\/td>/);
+    assert.match(updated, /<\/body>/);
+  });
+
   it("validates study document HTML strictly", () => {
     assert.equal(validateStudyDocumentHtml(SAMPLE_HTML), SAMPLE_HTML);
     assert.throws(() => validateStudyDocumentHtml(""), InputError);
@@ -182,6 +201,7 @@ describe("document editor routes (auth and persistence)", () => {
     const body = await res.text();
     assert.doesNotMatch(body, /data-chub-edit/);
     assert.doesNotMatch(body, /chubukushi:edit/);
+    assert.doesNotMatch(body, /chubukushi:collect-edits/);
   });
 
   it("persists document updates in SQLite and returns false for unknown study IDs", async () => {

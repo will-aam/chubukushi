@@ -19,14 +19,22 @@ export function DocumentReader({ studyId, url, title }: { studyId: string; url: 
   const [inlineEdits, setInlineEdits] = useState<Record<number, string>>({});
   const [savingInline, setSavingInline] = useState(false);
   const [editorOpen, setEditorOpen] = useState(false);
+  const inlineEditsRef = useRef<Record<number, string>>({});
+  const snapshotSeqRef = useRef(0);
+  const pendingSnapshotRef = useRef<{ requestId: number; resolve: (edits: Record<number, string>) => void } | null>(null);
 
   const editCount = Object.keys(inlineEdits).length;
   const activeInline = canManage && inlineMode;
 
   useEffect(() => {
+    inlineEditsRef.current = inlineEdits;
+  }, [inlineEdits]);
+
+  useEffect(() => {
     function receive(event: MessageEvent) {
       const element = frame.current;
-      if (!element || event.source !== element.contentWindow || event.origin !== "null") return;
+      if (!element || event.source !== element.contentWindow) return;
+      if (event.origin !== "null" && event.origin !== window.location.origin) return;
       const data = event.data;
       if (data?.type === "chubukushi:height" && typeof data.height === "number"
         && Number.isFinite(data.height) && data.height > 0 && data.height <= 100_000) {
@@ -40,14 +48,62 @@ export function DocumentReader({ studyId, url, title }: { studyId: string; url: 
       if (activeInline && data?.type === "chubukushi:edit"
         && typeof data.id === "number" && Number.isInteger(data.id) && data.id >= 0
         && typeof data.text === "string") {
-        setInlineEdits((prev) => ({ ...prev, [data.id]: data.text }));
+        const id = data.id;
+        const text = data.text;
+        const unchanged = data.unchanged === true;
+        setInlineEdits((prev) => {
+          const next = { ...prev };
+          if (unchanged) delete next[id];
+          else next[id] = text;
+          inlineEditsRef.current = next;
+          return next;
+        });
+      }
+      if (data?.type === "chubukushi:edits-snapshot"
+        && pendingSnapshotRef.current
+        && data.requestId === pendingSnapshotRef.current.requestId) {
+        const pending = pendingSnapshotRef.current;
+        pendingSnapshotRef.current = null;
+        const normalized: Record<number, string> = {};
+        if (data.edits && typeof data.edits === "object" && !Array.isArray(data.edits)) {
+          for (const [key, value] of Object.entries(data.edits)) {
+            const id = Number(key);
+            if (Number.isInteger(id) && id >= 0 && typeof value === "string") {
+              normalized[id] = value;
+            }
+          }
+        }
+        pending.resolve(normalized);
       }
     }
     window.addEventListener("message", receive);
     return () => window.removeEventListener("message", receive);
   }, [activeInline]);
 
+  function collectIframeEdits(): Promise<Record<number, string>> {
+    const targetWindow = frame.current?.contentWindow;
+    if (!targetWindow) return Promise.resolve({});
+    const requestId = ++snapshotSeqRef.current;
+    return new Promise((resolve) => {
+      const timer = window.setTimeout(() => {
+        if (pendingSnapshotRef.current?.requestId === requestId) {
+          pendingSnapshotRef.current = null;
+        }
+        resolve({});
+      }, 400);
+      pendingSnapshotRef.current = {
+        requestId,
+        resolve: (edits) => {
+          window.clearTimeout(timer);
+          resolve(edits);
+        },
+      };
+      targetWindow.postMessage({ type: "chubukushi:collect-edits", requestId }, "*");
+    });
+  }
+
   function startInlineEdit() {
+    inlineEditsRef.current = {};
     setInlineEdits({});
     setLoaded(false);
     setInlineMode(true);
@@ -55,6 +111,7 @@ export function DocumentReader({ studyId, url, title }: { studyId: string; url: 
 
   function cancelInlineEdit() {
     if (editCount > 0 && !window.confirm("Descartar as alterações feitas direto na página?")) return;
+    inlineEditsRef.current = {};
     setInlineEdits({});
     setLoaded(false);
     setInlineMode(false);
@@ -62,19 +119,27 @@ export function DocumentReader({ studyId, url, title }: { studyId: string; url: 
 
   async function saveInlineEdits() {
     if (savingInline) return;
-    if (editCount === 0) {
-      setInlineMode(false);
-      return;
-    }
     setSavingInline(true);
     try {
+      const snapshot = await collectIframeEdits();
+      const merged: Record<number, string> = { ...inlineEditsRef.current, ...snapshot };
+      if (Object.keys(merged).length === 0) {
+        notify("Nenhuma alteração detectada nos textos editáveis. Para blocos interativos, use Textos / HTML.");
+        return;
+      }
+
       const getResponse = await fetch(`/api/studies/${encodeURIComponent(studyId)}/document`, { cache: "no-store" });
       if (!getResponse.ok) {
         const payload = await getResponse.json().catch(() => null) as { message?: string } | null;
         throw new Error(payload?.message || "Não foi possível carregar o documento.");
       }
       const { html } = await getResponse.json() as { html: string };
-      const updatedHtml = applyTextBlockEdits(html, inlineEdits);
+      const updatedHtml = applyTextBlockEdits(html, merged);
+      if (updatedHtml === html) {
+        notify("Nenhuma diferença aplicada ao documento. Tente editar pela aba Textos / HTML.");
+        return;
+      }
+
       const putResponse = await fetch(`/api/studies/${encodeURIComponent(studyId)}/document`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
@@ -84,6 +149,7 @@ export function DocumentReader({ studyId, url, title }: { studyId: string; url: 
         const payload = await putResponse.json().catch(() => null) as { message?: string } | null;
         throw new Error(payload?.message || "Não foi possível salvar as alterações.");
       }
+      inlineEditsRef.current = {};
       setInlineEdits({});
       setInlineMode(false);
       setLoaded(false);
@@ -98,6 +164,7 @@ export function DocumentReader({ studyId, url, title }: { studyId: string; url: 
 
   function handleDrawerSaved() {
     setEditorOpen(false);
+    inlineEditsRef.current = {};
     setInlineEdits({});
     setInlineMode(false);
     setLoaded(false);
@@ -149,7 +216,7 @@ export function DocumentReader({ studyId, url, title }: { studyId: string; url: 
       )}
       <div className="reader-content" aria-busy={!loaded && !height}>
         {!loaded && !height && <p className="reader-loading" role="status">Carregando documento…</p>}
-        {ready && <iframe className="document-frame" ref={frame} title={title} src={iframeSrc}
+        {ready && <iframe key={iframeSrc} className="document-frame" ref={frame} title={title} src={iframeSrc}
           sandbox="allow-scripts" data-loading={!loaded && !height} onLoad={() => setLoaded(true)}
           style={height ? { height } : undefined} />}
       </div>

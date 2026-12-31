@@ -38,11 +38,18 @@ export async function PUT(request: Request, context: Context) {
     if (!updated) {
       return Response.json({ message: "Estudo não encontrado." }, { status: 404 });
     }
-    return Response.json({ ok: true }, { headers: { "Cache-Control": "private, no-store" } });
+    return Response.json(
+      { ok: true, size: Buffer.byteLength(html, "utf8") },
+      { headers: { "Cache-Control": "private, no-store" } },
+    );
   } catch (error) {
     if (error instanceof InputError) {
       return Response.json({ message: error.message }, { status: 400 });
     }
+    console.error("Falha ao atualizar documento HTML.", {
+      type: error instanceof Error ? error.name : typeof error,
+      code: error instanceof Error && "code" in error ? error.code : undefined,
+    });
     return databaseError();
   }
 }

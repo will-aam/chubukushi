@@ -57,6 +57,8 @@ const inlineEditAssets = `<style>
 [data-chub-edit] {
   border-radius: 3px;
   cursor: text;
+  outline: 1px dotted rgba(255, 88, 93, 0.32);
+  outline-offset: 2px;
   transition: outline-color 120ms ease, background-color 120ms ease;
 }
 [data-chub-edit]:hover {
@@ -72,33 +74,118 @@ const inlineEditAssets = `<style>
 </style><script>
 (() => {
   if (window.parent === window) return;
-  document.addEventListener('click', (event) => {
-    const target = event.target instanceof Element ? event.target.closest('[data-chub-edit]') : null;
-    if (!target) return;
-    if (target.closest('a')) event.preventDefault();
-  }, true);
-  document.addEventListener('input', (event) => {
-    const target = event.target instanceof Element ? event.target.closest('[data-chub-edit]') : null;
+  const originals = new Map();
+  const findEditable = (node) => {
+    const el = node instanceof Element ? node : node && node.parentElement;
+    return el ? el.closest('[data-chub-edit]') : null;
+  };
+  const normalizeText = (id, raw) => {
+    const orig = originals.get(id) ?? '';
+    const value = typeof raw === 'string' ? raw : '';
+    return orig.includes('\\u00a0') ? value : value.replaceAll('\\u00a0', ' ');
+  };
+  const snapshotOriginals = () => {
+    document.querySelectorAll('[data-chub-edit]').forEach((el) => {
+      const id = Number(el.getAttribute('data-chub-edit'));
+      if (Number.isInteger(id) && !originals.has(id)) {
+        originals.set(id, el.textContent || '');
+      }
+    });
+  };
+  const emitEdit = (target) => {
     if (!target) return;
     const id = Number(target.getAttribute('data-chub-edit'));
     if (!Number.isInteger(id)) return;
-    parent.postMessage({ type: 'chubukushi:edit', id, text: target.textContent || '' }, '*');
-  });
+    const text = normalizeText(id, target.textContent || '');
+    const original = originals.get(id);
+    if (original !== undefined && text === original) {
+      parent.postMessage({ type: 'chubukushi:edit', id, text, unchanged: true }, '*');
+      return;
+    }
+    parent.postMessage({ type: 'chubukushi:edit', id, text }, '*');
+  };
+
+  snapshotOriginals();
+
+  document.addEventListener('click', (event) => {
+    const target = findEditable(event.target);
+    if (!target) return;
+    if (target.closest('a')) event.preventDefault();
+  }, true);
+
+  document.addEventListener('input', (event) => {
+    emitEdit(findEditable(event.target));
+  }, true);
+  document.addEventListener('keyup', (event) => {
+    emitEdit(findEditable(event.target));
+  }, true);
+  document.addEventListener('focusout', (event) => {
+    emitEdit(findEditable(event.target));
+  }, true);
+  document.addEventListener('compositionend', (event) => {
+    emitEdit(findEditable(event.target));
+  }, true);
+
   document.addEventListener('keydown', (event) => {
     if (event.key !== 'Enter') return;
-    const target = event.target instanceof Element ? event.target.closest('[data-chub-edit]') : null;
+    const target = findEditable(event.target);
     if (!target) return;
     event.preventDefault();
     if (target instanceof HTMLElement) target.blur();
-  });
+  }, true);
+
   document.addEventListener('paste', (event) => {
-    const target = event.target instanceof Element ? event.target.closest('[data-chub-edit]') : null;
+    const target = findEditable(event.target);
     if (!target || !event.clipboardData) return;
     event.preventDefault();
     const plain = event.clipboardData.getData('text/plain');
+    let inserted = false;
     if (typeof document.execCommand === 'function') {
-      document.execCommand('insertText', false, plain);
+      inserted = document.execCommand('insertText', false, plain);
     }
+    if (!inserted) {
+      const sel = window.getSelection();
+      if (sel && sel.rangeCount > 0) {
+        const range = sel.getRangeAt(0);
+        range.deleteContents();
+        const textNode = document.createTextNode(plain);
+        range.insertNode(textNode);
+        range.setStartAfter(textNode);
+        range.collapse(true);
+        sel.removeAllRanges();
+        sel.addRange(range);
+      }
+    }
+    emitEdit(target);
+  }, true);
+
+  if (typeof MutationObserver === 'function' && document.body) {
+    new MutationObserver((mutations) => {
+      const seen = new Set();
+      for (const mutation of mutations) {
+        const target = findEditable(mutation.target);
+        if (!target || seen.has(target)) continue;
+        seen.add(target);
+        emitEdit(target);
+      }
+    }).observe(document.body, { characterData: true, childList: true, subtree: true });
+  }
+
+  window.addEventListener('message', (event) => {
+    if (event.source !== window.parent) return;
+    const data = event.data;
+    if (!data || data.type !== 'chubukushi:collect-edits' || typeof data.requestId !== 'number') return;
+    const edits = {};
+    document.querySelectorAll('[data-chub-edit]').forEach((el) => {
+      const id = Number(el.getAttribute('data-chub-edit'));
+      if (!Number.isInteger(id)) return;
+      const text = normalizeText(id, el.textContent || '');
+      const original = originals.get(id);
+      if (original === undefined || text !== original) {
+        edits[id] = text;
+      }
+    });
+    parent.postMessage({ type: 'chubukushi:edits-snapshot', requestId: data.requestId, edits }, '*');
   });
 })();
 </script>`;
