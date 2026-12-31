@@ -77,7 +77,7 @@ before(async () => {
     { title: "Estudo Público", category: "História", summary: "", notes: "Notas públicas" },
     {
       published: true,
-      html: "<!doctype html><html><body>Público</body></html>",
+      html: '<!doctype html><html><head><script src="https://cdn.example.com/scrollama.min.js"></script></head><body>Público<script>window.__inlineOk = true;</script></body></html>',
       audio: PUB_AUDIO,
       cover: PUB_COVER,
       pdfFile: PUB_PDF,
@@ -131,6 +131,11 @@ describe("draft privacy (route handlers)", () => {
     assert.equal(pubResp.status, 200);
     assert.equal(pubResp.headers.get("Cache-Control"), "private, no-store");
     assert.match(pubResp.headers.get("Content-Security-Policy") ?? "", /^sandbox allow-scripts;/);
+    const pubHtml = await pubResp.text();
+    assert.match(pubHtml, /--surface-elevated:/);
+    assert.match(pubHtml, /--tertiary-container:/);
+    assert.doesNotMatch(pubHtml, /cdn\.example\.com\/scrollama/);
+    assert.match(pubHtml, /window\.__inlineOk = true;/);
   });
 
   it("blocks /arquivos/[id]/[kind] for drafts and serves published PDF inline", async () => {
